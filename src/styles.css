@@ -114,3 +114,7 @@ textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padd
   .modal-card { padding: 18px; border-radius: 14px; }
   .card { padding: 14px; }
 }
+
+.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 6px 0 10px; }
+.seg3 button { border: 0; background: transparent; padding: 8px 4px; min-height: 40px; font-size: 13px; cursor: pointer; }
+.seg3 button[aria-pressed='true'] { background: var(--g); color: #fff; }

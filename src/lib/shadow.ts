@@ -21,3 +21,19 @@ export function drawContactShadow(ctx: CanvasRenderingContext2D, x: number, y: n
     ctx.restore();
   }
 }
+
+/** Wall pieces: a soft shadow down and to the right of the frame. */
+export function wallShadow(cx: number, cy: number, w: number, h: number) {
+  const off = Math.max(2, Math.min(w, h) * 0.025);
+  return { x: cx - w / 2 + off, y: cy - h / 2 + off * 1.6, w, h, blur: Math.max(3, Math.min(w, h) * 0.03), opacity: 0.35 };
+}
+
+export function drawWallShadow(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, h: number) {
+  const s = wallShadow(cx, cy, w, h);
+  ctx.save();
+  ctx.filter = `blur(${s.blur}px)`;
+  ctx.globalAlpha = s.opacity;
+  ctx.fillStyle = SHADOW_COLOR;
+  ctx.fillRect(s.x, s.y, s.w, s.h);
+  ctx.restore();
+}

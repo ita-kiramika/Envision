@@ -61,6 +61,7 @@ interface ProductRow {
   price: string | null;
   cutout_url: string;
   product_url: string;
+  kind: 'object' | 'wall';
 }
 
 /** Catalog from Supabase, falling back to the bundled list. */
@@ -68,7 +69,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,product_url')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,product_url,kind')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -81,6 +82,7 @@ export async function fetchProducts(): Promise<Product[]> {
         price: r.price ?? undefined,
         cutout: r.cutout_url,
         url: r.product_url,
+        kind: r.kind,
       }));
     }
   }

@@ -63,8 +63,9 @@ export default function App() {
 
   const addPiece = (productId: string) => {
     if (!room) return;
-    const last = placed[placed.length - 1];
-    const y = last ? last.y : room.height * 0.62;
+    const wall = byId.get(productId)?.kind === 'wall';
+    const last = [...placed].reverse().find((p) => (byId.get(p.productId)?.kind === 'wall') === wall);
+    const y = last ? last.y : room.height * (wall ? 0.32 : 0.62);
     const x = room.width * (0.35 + ((placed.length * 0.15) % 0.45));
     const p: Placed = { uid: uid(), productId, x, y, nudge: 0 };
     setPlaced((l) => [...l, p]);

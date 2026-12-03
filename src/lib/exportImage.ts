@@ -1,6 +1,6 @@
 import type { Calibration, Placed, Product, RoomPhoto } from './types';
 import { pieceHeightPx } from './scale';
-import { drawContactShadow } from './shadow';
+import { drawContactShadow, drawWallShadow } from './shadow';
 
 const imgCache = new Map<string, Promise<HTMLImageElement>>();
 export function loadImage(src: string): Promise<HTMLImageElement> {
@@ -35,15 +35,20 @@ export async function renderArrangement(
   ctx.scale(k, k);
   ctx.drawImage(await loadImage(room.src), 0, 0, room.width, room.height);
 
-  for (const p of [...placed].sort((a, b) => a.y - b.y)) {
+  for (const p of [...placed].sort((a, b) => (products.get(a.productId)?.kind === 'wall' ? -1 : 0) - (products.get(b.productId)?.kind === 'wall' ? -1 : 0) || a.y - b.y)) {
     const prod = products.get(p.productId);
     if (!prod) continue;
     const img = await loadImage(prod.cutout);
     const h = pieceHeightPx(prod.heightIn, p.y, cals, p.nudge);
     if (h == null) continue;
     const w = (h * img.naturalWidth) / img.naturalHeight;
-    drawContactShadow(ctx, p.x, p.y, w);
-    ctx.drawImage(img, p.x - w / 2, p.y - h, w, h);
+    if (prod.kind === 'wall') {
+      drawWallShadow(ctx, p.x, p.y, w, h);
+      ctx.drawImage(img, p.x - w / 2, p.y - h / 2, w, h);
+    } else {
+      drawContactShadow(ctx, p.x, p.y, w);
+      ctx.drawImage(img, p.x - w / 2, p.y - h, w, h);
+    }
   }
 
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('export failed'))), 'image/jpeg', 0.9));

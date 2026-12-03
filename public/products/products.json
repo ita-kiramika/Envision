@@ -1,6 +1,6 @@
 [
   {
-    "id": "giant-moonflask-ashlee-hon",
+    "id": "giant-moonflask-by-ashlee-hon",
     "name": "Giant Moonflask",
     "artist": "Ashlee Hon",
     "heightIn": 9.5,
@@ -8,26 +8,29 @@
     "depthIn": 3,
     "price": "$260",
     "cutout": "products/giant-moonflask-ashlee-hon.webp",
-    "url": "https://www.kiramika.com/product-page/giant-moonflask-by-ashlee-hon"
+    "url": "https://www.kiramika.com/product-page/giant-moonflask-by-ashlee-hon",
+    "kind": "object"
   },
   {
-    "id": "peach-ranunculus-michael-golden",
+    "id": "peach-ranunculus-by-michael-golden",
     "name": "Peach Ranunculus",
     "artist": "Michael Golden",
     "heightIn": 11,
     "widthIn": 7,
     "price": "$160",
     "cutout": "products/peach-ranunculus-michael-golden.webp",
-    "url": "https://www.kiramika.com/product-page/peach-ranunculus-by-michael-golden"
+    "url": "https://www.kiramika.com/product-page/peach-ranunculus-by-michael-golden",
+    "kind": "object"
   },
   {
-    "id": "ms-yellow-bottle-lynn-nevins",
+    "id": "ms-yellow-bottle-by-lynn-nevins",
     "name": "MS Yellow Bottle",
     "artist": "Lynn Nevins",
     "heightIn": 8.25,
     "widthIn": 3,
     "price": "$135",
     "cutout": "products/ms-yellow-bottle-lynn-nevins.webp",
-    "url": "https://www.kiramika.com/product-page/ms-yellow-bottle-by-lynn-nevins"
+    "url": "https://www.kiramika.com/product-page/ms-yellow-bottle-by-lynn-nevins",
+    "kind": "object"
   }
 ]

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceHeightPx } from '../lib/scale';
-import { shadowEllipses, SHADOW_COLOR } from '../lib/shadow';
+import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
 
 export type Mode = 'calibrate' | 'arrange';
 
@@ -99,13 +99,21 @@ export function Stage(p: Props) {
 
       {p.mode === 'arrange' &&
         [...p.placed]
-          .sort((a, b) => a.y - b.y)
+          // wall pieces behind everything on surfaces; nearer (lower) objects in front
+          .sort((a, b) => {
+            const wa = p.products.get(a.productId)?.kind === 'wall' ? 0 : 1;
+            const wb = p.products.get(b.productId)?.kind === 'wall' ? 0 : 1;
+            return wa - wb || a.y - b.y;
+          })
           .map((pl) => {
             const prod = p.products.get(pl.productId);
             if (!prod) return null;
             const h = pieceHeightPx(prod.heightIn, pl.y, p.calibrations, pl.nudge);
             if (h == null) return null;
             const w = h * (p.aspects[prod.id] ?? 0.6);
+            const wall = prod.kind === 'wall';
+            const top = wall ? pl.y - h / 2 : pl.y - h;
+            const ws = wall ? wallShadow(pl.x, pl.y, w, h) : null;
             return (
               <g
                 key={pl.uid}
@@ -117,11 +125,15 @@ export function Stage(p: Props) {
                 onKeyDown={(e) => onKey(e, pl.uid)}
                 onFocus={() => p.onSelect(pl.uid)}
               >
-                {shadowEllipses(pl.x, pl.y, w).map((s, i) => (
-                  <ellipse key={i} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={SHADOW_COLOR} opacity={s.opacity} filter="url(#kp-blur)" />
-                ))}
-                <rect className="halo" x={pl.x - w / 2 - 6} y={pl.y - h - 6} width={w + 12} height={h + 12} rx={8} />
-                <image href={prod.cutout} x={pl.x - w / 2} y={pl.y - h} width={w} height={h} />
+                {ws ? (
+                  <rect x={ws.x} y={ws.y} width={ws.w} height={ws.h} fill={SHADOW_COLOR} opacity={ws.opacity} filter="url(#kp-blur)" />
+                ) : (
+                  shadowEllipses(pl.x, pl.y, w).map((s, i) => (
+                    <ellipse key={i} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={SHADOW_COLOR} opacity={s.opacity} filter="url(#kp-blur)" />
+                  ))
+                )}
+                <rect className="halo" x={pl.x - w / 2 - 6} y={top - 6} width={w + 12} height={h + 12} rx={8} />
+                <image href={prod.cutout} x={pl.x - w / 2} y={top} width={w} height={h} />
               </g>
             );
           })}

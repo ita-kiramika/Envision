@@ -10,6 +10,8 @@ export interface Product {
   /** Transparent cutout (webp/png), cropped tight to the piece. */
   cutout: string;
   url: string;
+  /** 'object' stands on a surface (anchored at its base); 'wall' hangs (anchored at its centre). */
+  kind?: 'object' | 'wall';
 }
 
 /** A measurement the customer drew on their photo: a vertical span of known real height. */

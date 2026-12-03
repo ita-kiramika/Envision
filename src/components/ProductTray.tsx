@@ -12,10 +12,14 @@ interface Props {
 
 export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge }: Props) {
   const [q, setQ] = useState('');
+  const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const sel = placed.find((p) => p.uid === selected);
   const selProduct = sel && products.find((p) => p.id === sel.productId);
   const needle = q.trim().toLowerCase();
-  const shown = needle ? products.filter((p) => `${p.name} ${p.artist}`.toLowerCase().includes(needle)) : products;
+  const shown = products
+    .filter((p) => kind === 'all' || (p.kind ?? 'object') === kind)
+    .filter((p) => !needle || `${p.name} ${p.artist}`.toLowerCase().includes(needle));
+  const hasWall = products.some((p) => p.kind === 'wall');
 
   return (
     <div className="card">
@@ -26,7 +30,16 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Vase, Golden, moonflask…" />
         </label>
       )}
-      {shown.length === 0 && <p className="note">No pieces match "{q}".</p>}
+      {hasWall && (
+        <div className="seg3" role="group" aria-label="Show">
+          {(['all', 'object', 'wall'] as const).map((k) => (
+            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
+              {k === 'all' ? 'All' : k === 'object' ? 'For a surface' : 'For a wall'}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length === 0 && <p className="note">No pieces match.</p>}
       <ul className="tray scroll-list">
         {shown.map((p) => {
           const count = placed.filter((x) => x.productId === p.id).length;
@@ -36,7 +49,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
               <div>
                 <b>{p.name}</b>
                 <small>
-                  {p.artist} · {p.heightIn}" tall{p.price ? ` · ${p.price}` : ''}
+                  {p.artist} · {p.heightIn}" {p.kind === 'wall' ? 'high' : 'tall'}{p.price ? ` · ${p.price}` : ''}
                 </small>
                 <a href={p.url} target="_top" rel="noopener">
                   View piece
