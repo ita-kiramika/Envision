@@ -129,8 +129,10 @@ function storageKey(id: string): string {
 
 async function makeCutouts(db: SupabaseClient, limit: number) {
   const aiUrl = Deno.env.get("AI_URL")?.replace(/\/$/, "");
+  // Only pieces whose type Kiramika has confirmed: a wrong guess makes a wrong cutout.
   let q = db.from("products").select("id,kind,image_url")
-    .eq("available", true).eq("active", true).in("cutout_status", ["pending"]).not("image_url", "is", null);
+    .eq("available", true).eq("active", true).in("cutout_status", ["pending"]).not("image_url", "is", null)
+    .eq("kind_status", "confirmed");
   if (!aiUrl) q = q.eq("kind", "wall"); // objects wait for the photo tool; don't let them crowd out wall art
   const { data: todo } = await q.order("sort").limit(limit);
   let made = 0, skipped = 0, failed = 0;
@@ -139,9 +141,10 @@ async function makeCutouts(db: SupabaseClient, limit: number) {
     try {
       let bytes: Uint8Array, type: string, ext: string;
       if (p.kind === "wall") {
-        const r = await fetch(`${p.image_url}/v1/fit/w_1600,h_1600,q_90/file.jpg`);
+        // WEBP keeps transparency. (JPEG turned see-through backgrounds black.)
+        const r = await fetch(`${p.image_url}/v1/fit/w_1600,h_1600,q_90/file.webp`);
         if (!r.ok) throw new Error(`image ${r.status}`);
-        bytes = new Uint8Array(await r.arrayBuffer()); type = "image/jpeg"; ext = "jpg";
+        bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
       } else {
         const r = await fetch(`${aiUrl}/api/cutout`, {
           method: "POST",
@@ -163,7 +166,7 @@ async function makeCutouts(db: SupabaseClient, limit: number) {
     }
   }
   const { count: waiting } = aiUrl ? { count: 0 } : await db.from("products").select("id", { count: "exact", head: true })
-    .eq("available", true).eq("active", true).eq("cutout_status", "pending").eq("kind", "object");
+    .eq("available", true).eq("active", true).eq("cutout_status", "pending").eq("kind", "object").eq("kind_status", "confirmed");
   return { cutoutsMade: made, cutoutsFailed: failed, objectsWaitingForPhotoTool: (waiting ?? 0) + skipped };
 }
 
