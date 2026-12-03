@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
-import { pieceHeightPx } from '../lib/scale';
+import { pieceSizePx } from '../lib/scale';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
 
 export type Mode = 'calibrate' | 'arrange';
@@ -134,9 +134,9 @@ export function Stage(p: Props) {
           .map((pl) => {
             const prod = p.products.get(pl.productId);
             if (!prod) return null;
-            const h = pieceHeightPx(prod.heightIn, pl.y, p.calibrations, pl.nudge);
-            if (h == null) return null;
-            const w = h * (p.aspects[prod.id] ?? 0.6);
+            const size = pieceSizePx(prod, p.aspects[prod.id] ?? 0.6, pl.y, p.calibrations, pl.nudge);
+            if (size == null) return null;
+            const { w, h } = size;
             const wall = prod.kind === 'wall';
             const top = wall ? pl.y - h / 2 : pl.y - h;
             const ws = wall ? wallShadow(pl.x, pl.y, w, h) : null;

@@ -1,5 +1,5 @@
 import type { Calibration, Placed, Product, RoomPhoto } from './types';
-import { pieceHeightPx } from './scale';
+import { pieceSizePx } from './scale';
 import { drawContactShadow, drawWallShadow } from './shadow';
 
 const imgCache = new Map<string, Promise<HTMLImageElement>>();
@@ -39,9 +39,9 @@ export async function renderArrangement(
     const prod = products.get(p.productId);
     if (!prod) continue;
     const img = await loadImage(prod.cutout);
-    const h = pieceHeightPx(prod.heightIn, p.y, cals, p.nudge);
-    if (h == null) continue;
-    const w = (h * img.naturalWidth) / img.naturalHeight;
+    const size = pieceSizePx(prod, img.naturalWidth / img.naturalHeight, p.y, cals, p.nudge);
+    if (size == null) continue;
+    const { w, h } = size;
     if (prod.kind === 'wall') {
       drawWallShadow(ctx, p.x, p.y, w, h);
       ctx.drawImage(img, p.x - w / 2, p.y - h / 2, w, h);

@@ -28,3 +28,16 @@ describe('scale', () => {
     expect(pieceHeightPx(11, 390, [switchPlate], 10)).toBeCloseTo(242);
   });
 });
+
+import { pieceSizePx } from './scale';
+describe('pieceSizePx', () => {
+  const cal = [{ x1: 0, y1: 0, x2: 0, y2: 100, inches: 10 }]; // 10 px per inch
+  it('sizes upright pieces by height', () => {
+    expect(pieceSizePx({ heightIn: 11, widthIn: 7 }, 0.5, 100, cal)).toEqual({ h: 110, w: 55 });
+  });
+  it('sizes a flat platter by its longest side', () => {
+    const s = pieceSizePx({ kind: 'object', heightIn: 0.5, widthIn: 5.5, depthIn: 13.5 }, 2.5, 100, cal)!;
+    expect(s.w).toBeCloseTo(135);
+    expect(s.h).toBeCloseTo(54);
+  });
+});

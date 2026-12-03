@@ -54,3 +54,29 @@ export const REFERENCE_OBJECTS: { label: string; inches: number }[] = [
 
 /** Lines the customer has told us the size of. */
 export const labeled = (cals: Calibration[]) => cals.filter((c) => c.inches > 0);
+
+/** A tabletop piece that lies flat (a platter): far wider than it is tall. */
+export const isFlat = (p: { kind?: string; heightIn: number; widthIn?: number; depthIn?: number }) =>
+  p.kind !== 'wall' && Math.max(p.widthIn ?? 0, p.depthIn ?? 0) >= 4 * p.heightIn;
+
+/**
+ * On-screen size of a piece. Most pieces are sized by their height. A flat piece's photo
+ * shows its face, so its longest side is matched to its longest real dimension instead.
+ */
+export function pieceSizePx(
+  p: { kind?: string; heightIn: number; widthIn?: number; depthIn?: number },
+  aspect: number,
+  y: number,
+  cals: Calibration[],
+  nudgePct = 0,
+): { w: number; h: number } | null {
+  const ppi = ppiAt(y, cals);
+  if (ppi == null) return null;
+  const k = ppi * (1 + nudgePct / 100);
+  if (isFlat(p)) {
+    const longest = Math.max(p.widthIn ?? 0, p.depthIn ?? 0) * k;
+    return aspect >= 1 ? { w: longest, h: longest / aspect } : { h: longest, w: longest * aspect };
+  }
+  const h = p.heightIn * k;
+  return { w: h * aspect, h };
+}

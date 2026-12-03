@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Placed, Product } from '../lib/types';
 import { sizeLine } from './ProductDetails';
+import { isFlat } from '../lib/scale';
 import { track } from '../lib/track';
 
 interface Props {
@@ -52,7 +53,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
               <div>
                 <b>{p.name}</b>
                 <small>
-                  {p.artist} · {p.heightIn}" {p.kind === 'wall' ? 'high' : 'tall'}{p.price ? ` · ${p.price}` : ''}
+                  {p.artist} · {isFlat(p) ? `${Math.max(p.widthIn ?? 0, p.depthIn ?? 0)}" long, lies flat` : `${p.heightIn}" ${p.kind === 'wall' ? 'high' : 'tall'}`}{p.price ? ` · ${p.price}` : ''}
                 </small>
                 <button className="link tight" onClick={() => onDetails(p.id)}>
                   Details
