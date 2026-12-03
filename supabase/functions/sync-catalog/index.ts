@@ -130,28 +130,30 @@ function storageKey(id: string): string {
 async function makeCutouts(db: SupabaseClient, limit: number) {
   const aiUrl = Deno.env.get("AI_URL")?.replace(/\/$/, "");
   // Only pieces whose type Kiramika has confirmed: a wrong guess makes a wrong cutout.
-  let q = db.from("products").select("id,kind,image_url")
+  let q = db.from("products").select("id,kind,image_url,height_in,width_in")
     .eq("available", true).eq("active", true).in("cutout_status", ["pending"]).not("image_url", "is", null)
     .eq("kind_status", "confirmed");
-  if (!aiUrl) q = q.eq("kind", "wall"); // objects wait for the photo tool; don't let them crowd out wall art
+  if (!aiUrl) q = q.eq("kind", "wall"); // without the photo tool, wall art uses the store photo as is
   const { data: todo } = await q.order("sort").limit(limit);
   let made = 0, skipped = 0, failed = 0;
   for (const p of todo ?? []) {
-    if (p.kind === "object" && !aiUrl) { skipped++; continue; }
     try {
       let bytes: Uint8Array, type: string, ext: string;
-      if (p.kind === "wall") {
-        // WEBP keeps transparency. (JPEG turned see-through backgrounds black.)
-        const r = await fetch(`${p.image_url}/v1/fit/w_1600,h_1600,q_90/file.webp`);
-        if (!r.ok) throw new Error(`image ${r.status}`);
-        bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
-      } else {
+      if (aiUrl) {
+        // Wall art: the photo tool finds the piece (often shown hanging in a room) and straightens it.
+        // Tabletop pieces: background removal.
+        const aspect = p.kind === "wall" && p.height_in && p.width_in ? Number(p.width_in) / Number(p.height_in) : null;
         const r = await fetch(`${aiUrl}/api/cutout`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image_url: `${p.image_url}/v1/fit/w_1800,h_1800,q_95/file.jpg` }),
+          body: JSON.stringify({ image_url: `${p.image_url}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect }),
         });
         if (!r.ok) throw new Error(`cutout ${r.status}`);
+        bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
+      } else {
+        // WEBP keeps transparency. (JPEG turned see-through backgrounds black.)
+        const r = await fetch(`${p.image_url}/v1/fit/w_1600,h_1600,q_90/file.webp`);
+        if (!r.ok) throw new Error(`image ${r.status}`);
         bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
       }
       const path = `${storageKey(p.id)}.${ext}`;

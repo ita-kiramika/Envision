@@ -119,3 +119,21 @@ def test_is_removal():
 def test_cutout_rejects_other_hosts(client):
     r = client.post("/api/cutout", json={"image_url": "https://example.com/a.jpg"})
     assert r.status_code == 400
+
+
+def test_wall_art_is_found_and_straightened():
+    from app.cutout import make_wall_cutout
+
+    img = np.full((900, 1200, 3), (205, 215, 225), np.uint8)
+    cv2.rectangle(img, (150, 520), (1050, 760), (60, 60, 110), -1)  # a sofa
+    art = np.zeros((400, 300, 3), np.uint8)
+    art[20:380, 20:280] = 240
+    cv2.circle(art, (150, 200), 80, (40, 90, 200), -1)
+    M = cv2.getPerspectiveTransform(np.float32([[0, 0], [300, 0], [300, 400], [0, 400]]), np.float32([[480, 90], [700, 120], [700, 450], [480, 480]]))
+    m = cv2.warpPerspective(np.full((400, 300), 255, np.uint8), M, (1200, 900))
+    img[m > 0] = cv2.warpPerspective(art, M, (1200, 900))[m > 0]
+    out, how = make_wall_cutout(_jpg(img), 600, 0.75)
+    d = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert how == "rectangle"
+    assert abs(d.shape[1] / d.shape[0] - 0.75) < 0.05  # straightened to the listing's shape
+    assert d[d.shape[0] // 2, d.shape[1] // 2, :3].mean() < 180  # the orange circle is in the middle

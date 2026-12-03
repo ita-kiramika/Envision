@@ -155,6 +155,8 @@ async def edit(request: Request, photo: UploadFile = File(...), masks: list[Uplo
 
 class CutoutIn(BaseModel):
     image_url: str
+    kind: str = "object"  # "object" (stands on a surface) or "wall"
+    aspect: float | None = None  # width / height from the listing, for wall art
 
 
 @app.post("/api/cutout")
@@ -162,7 +164,10 @@ async def make_cutout(request: Request, body: CutoutIn):
     _limit(request, per_minute=30)
     try:
         raw = await run_in_threadpool(cutout.fetch_store_image, body.image_url)
-        webp = await run_in_threadpool(cutout.make_cutout, raw)
+        if body.kind == "wall":
+            webp, how = await run_in_threadpool(cutout.make_wall_cutout, raw, 1200, body.aspect)
+        else:
+            webp, how = await run_in_threadpool(cutout.make_cutout, raw), "shape"
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return Response(webp, media_type="image/webp")
+    return Response(webp, media_type="image/webp", headers={"x-cutout": how})
