@@ -1,0 +1,48 @@
+# Render Blueprint: deploys the whole room planner from this repo.
+# In Render: New > Blueprint > pick this repo. Review the two services, then Apply.
+services:
+  # Backend: photo touch-ups (LaMa) and consult requests. Needs ~2 GB RAM.
+  - type: web
+    name: kiramika-planner-api
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    plan: standard
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ALLOWED_ORIGINS
+        # Update if Render gives the site a different address, and add your custom domain.
+        value: https://kiramika-room-planner.onrender.com,https://www.kiramika.com,https://kiramika.com
+      - key: CONSULT_TO
+        value: info@kiramika.com
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+
+  # Frontend: static site (free plan).
+  - type: web
+    name: kiramika-room-planner
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        # Update if Render gives the API a different address.
+        value: https://kiramika-planner-api.onrender.com
+    headers:
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self)

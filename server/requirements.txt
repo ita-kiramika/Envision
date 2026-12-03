@@ -1,0 +1,6 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+python-multipart>=0.0.12
+numpy>=1.26
+opencv-python-headless>=4.10
+torch>=2.3  # CPU build is fine; LaMa runs in ~2-6 s per removal on a small server
