@@ -117,11 +117,21 @@ async function syncCatalog(db: SupabaseClient) {
   return { storeProducts: store.length, forSale: store.filter((p) => p.available).length, markedUnavailable: gone.length };
 }
 
+/** Storage keys must be plain ASCII: "formation-n-9-בּית" -> "formation-n-9-k3x9a". */
+function storageKey(id: string): string {
+  const base = id.normalize("NFKD").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 80);
+  if (base === id) return id;
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
+  return `${base || "piece"}-${h.toString(36)}`;
+}
+
 async function makeCutouts(db: SupabaseClient, limit: number) {
   const aiUrl = Deno.env.get("AI_URL")?.replace(/\/$/, "");
-  const { data: todo } = await db.from("products").select("id,kind,image_url")
-    .eq("available", true).eq("active", true).in("cutout_status", ["pending"]).not("image_url", "is", null)
-    .limit(limit);
+  let q = db.from("products").select("id,kind,image_url")
+    .eq("available", true).eq("active", true).in("cutout_status", ["pending"]).not("image_url", "is", null);
+  if (!aiUrl) q = q.eq("kind", "wall"); // objects wait for the photo tool; don't let them crowd out wall art
+  const { data: todo } = await q.order("sort").limit(limit);
   let made = 0, skipped = 0, failed = 0;
   for (const p of todo ?? []) {
     if (p.kind === "object" && !aiUrl) { skipped++; continue; }
@@ -140,7 +150,7 @@ async function makeCutouts(db: SupabaseClient, limit: number) {
         if (!r.ok) throw new Error(`cutout ${r.status}`);
         bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
       }
-      const path = `${p.id}.${ext}`;
+      const path = `${storageKey(p.id)}.${ext}`;
       const up = await db.storage.from("product-cutouts").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw up.error;
       const url = db.storage.from("product-cutouts").getPublicUrl(path).data.publicUrl + `?v=${Date.now()}`;
@@ -151,7 +161,9 @@ async function makeCutouts(db: SupabaseClient, limit: number) {
       failed++;
     }
   }
-  return { cutoutsMade: made, cutoutsFailed: failed, objectsWaitingForPhotoTool: skipped };
+  const { count: waiting } = aiUrl ? { count: 0 } : await db.from("products").select("id", { count: "exact", head: true })
+    .eq("available", true).eq("active", true).eq("cutout_status", "pending").eq("kind", "object");
+  return { cutoutsMade: made, cutoutsFailed: failed, objectsWaitingForPhotoTool: (waiting ?? 0) + skipped };
 }
 
 Deno.serve(async (req) => {
