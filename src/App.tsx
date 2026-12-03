@@ -12,15 +12,16 @@ import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
 import { labeled } from './lib/scale';
+import { estimateWallAngle, photoGray } from './lib/perspective';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'place';
-const STEPS: { id: Step; label: string }[] = [
-  { id: 'photo', label: 'Photo' },
-  { id: 'touchup', label: 'Tidy up' },
-  { id: 'scale', label: 'Measure' },
-  { id: 'place', label: 'Choose pieces' },
+const STEPS: { id: Step; label: string; short: string }[] = [
+  { id: 'photo', label: 'Photo', short: 'Photo' },
+  { id: 'touchup', label: 'Tidy up', short: 'Tidy up' },
+  { id: 'scale', label: 'Measure', short: 'Measure' },
+  { id: 'place', label: 'Choose pieces', short: 'Pieces' },
 ];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const roomName = () => `My room, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
@@ -105,6 +106,20 @@ export default function App() {
     setPlaced((l) => [...l, p]);
     setSelected(p.uid);
     track('piece_added', productId);
+    if (wall) autoAngle(p.uid, x, y);
+  };
+
+  /** Match a wall piece to the wall's angle, read from straight lines in the photo near it. */
+  const autoAngle = async (uid: string, x: number, y: number) => {
+    if (!room) return;
+    try {
+      const g = await photoGray(room.src);
+      const deg = estimateWallAngle(g.data, g.w, g.h, room, x, y, room.width * 0.18);
+      setPlaced((l) => l.map((q) => (q.uid === uid ? { ...q, angle: deg } : q)));
+      return deg;
+    } catch {
+      return 0;
+    }
   };
 
   const arrangementBlob = async () => (room ? renderArrangement(room, placed, byId, labeled(cals)) : null);
@@ -172,7 +187,7 @@ export default function App() {
         </nav>
       </header>
 
-      <div className="intro">
+      <div className={`intro${room ? ' has-room' : ''}`}>
         <h1>See it in your space</h1>
         <p>Add a photo of your wall, shelf or table, then place our pieces at their true size. Want a second opinion? Book a live consult.</p>
         {room && (
@@ -183,7 +198,8 @@ export default function App() {
                   disabled={i > stepIdx && !(s.id === 'place' && labeled(cals).length) && !(s.id === 'scale' && room)}
                   onClick={() => (s.id === 'photo' ? (reset(), setStep('photo')) : setStep(s.id))}
                 >
-                  {i + 1}. {s.label}
+                  {i + 1}. <span className="long">{s.label}</span>
+                  <span className="short">{s.short}</span>
                 </button>
               </li>
             ))}
@@ -249,7 +265,9 @@ export default function App() {
                   ? 'Drag from the top of something to its bottom.'
                   : activeCal != null && !(cals[activeCal]?.inches > 0)
                     ? 'Now tell us what you measured.'
-                    : 'Drag a dot to adjust a line.'
+                    : labeled(cals).length === 1 && cals.length === 1
+                      ? 'Now draw a line on something closer or farther away.'
+                      : 'Drag a dot to adjust a line.'
                 : placed.length
                   ? 'Drag to move. Tap a piece to see its details.'
                   : 'Add a piece from the list.'}
@@ -282,6 +300,11 @@ export default function App() {
                     setSelected(null);
                   }}
                   onNudge={(id, n) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, nudge: n } : p)))}
+                  onAngle={(id, a) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, angle: a } : p)))}
+                  onAutoAngle={(id) => {
+                    const q = placed.find((p) => p.uid === id);
+                    return q ? autoAngle(id, q.x, q.y) : Promise.resolve(0);
+                  }}
                   onDetails={(id) => {
                     setDetails(id);
                     track('details_opened', id, { from: 'list' });

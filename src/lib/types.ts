@@ -37,6 +37,8 @@ export interface Placed {
   y: number;
   /** Fine-tune, percent (-15..15). 0 = listed size. */
   nudge: number;
+  /** Wall pieces: how far the wall turns away from the camera, degrees (+ = right side farther). */
+  angle?: number;
 }
 
 export interface RoomPhoto {

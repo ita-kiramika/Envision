@@ -1,5 +1,6 @@
 import type { Calibration, Placed, Product, RoomPhoto } from './types';
 import { pieceSizePx } from './scale';
+import { columnsBox, stripTransform, wallColumns } from './perspective';
 import { drawContactShadow, drawWallShadow } from './shadow';
 
 const imgCache = new Map<string, Promise<HTMLImageElement>>();
@@ -42,7 +43,23 @@ export async function renderArrangement(
     const size = pieceSizePx(prod, img.naturalWidth / img.naturalHeight, p.y, cals, p.nudge);
     if (size == null) continue;
     const { w, h } = size;
-    if (prod.kind === 'wall') {
+    if (prod.kind === 'wall' && p.angle) {
+      const cols = wallColumns(room, p.x, p.y, w, h, p.angle);
+      const b = columnsBox(cols);
+      drawWallShadow(ctx, b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      for (let i = 0; i < cols.length - 1; i++) {
+        const t = stripTransform(cols, i, iw, ih);
+        ctx.save();
+        ctx.transform(t.a, t.b, t.c, t.d, t.e, t.f);
+        ctx.beginPath();
+        ctx.rect(t.u0 - 1, 0, i === cols.length - 2 ? t.du + 1 : t.du * 1.6, ih); // overlap into the next slice hides seams
+        ctx.clip();
+        ctx.drawImage(img, 0, 0, iw, ih);
+        ctx.restore();
+      }
+    } else if (prod.kind === 'wall') {
       drawWallShadow(ctx, p.x, p.y, w, h);
       ctx.drawImage(img, p.x - w / 2, p.y - h / 2, w, h);
     } else {

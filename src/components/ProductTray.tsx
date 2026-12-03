@@ -12,11 +12,14 @@ interface Props {
   onRemove: (uid: string) => void;
   onNudge: (uid: string, pct: number) => void;
   onDetails: (productId: string) => void;
+  onAngle: (uid: string, deg: number) => void;
+  onAutoAngle: (uid: string) => Promise<number | undefined>;
 }
 
-export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails }: Props) {
+export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle }: Props) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
+  const [angleNote, setAngleNote] = useState('');
   const sel = placed.find((p) => p.uid === selected);
   const selProduct = sel && products.find((p) => p.id === sel.productId);
   const needle = q.trim().toLowerCase();
@@ -99,6 +102,31 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
             <input type="range" min={-15} max={15} step={1} value={sel.nudge} onChange={(e) => onNudge(sel.uid, +e.target.value)} />
           </label>
           <p className="note small">0% is the listed size at your measured scale.</p>
+          {selProduct.kind === 'wall' && (
+            <>
+              <label className="field">
+                <span>
+                  Wall angle: {sel.angle ? `${Math.abs(sel.angle)}° ${sel.angle > 0 ? 'right side farther' : 'left side farther'}` : 'straight on'}
+                </span>
+                <input type="range" min={-60} max={60} step={1} value={sel.angle ?? 0} onChange={(e) => { setAngleNote(''); onAngle(sel.uid, +e.target.value); }} />
+              </label>
+              <div className="row wrapgap">
+                <button
+                  className="btn small"
+                  onClick={async () => {
+                    const d = await onAutoAngle(sel.uid);
+                    setAngleNote(d ? `Matched the wall: ${Math.abs(d)}°.` : "Couldn't find the wall's lines here. Use the slider.");
+                  }}
+                >
+                  Match the wall
+                </button>
+                <button className="link" onClick={() => { setAngleNote(''); onAngle(sel.uid, 0); }}>
+                  Straight on
+                </button>
+              </div>
+              {angleNote && <p className="note small">{angleNote}</p>}
+            </>
+          )}
         </div>
       )}
     </div>

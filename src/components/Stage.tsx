@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
+import { columnsBox, stripTransform, wallColumns } from '../lib/perspective';
 
 export type Mode = 'calibrate' | 'arrange';
 
@@ -138,8 +139,13 @@ export function Stage(p: Props) {
             if (size == null) return null;
             const { w, h } = size;
             const wall = prod.kind === 'wall';
-            const top = wall ? pl.y - h / 2 : pl.y - h;
-            const ws = wall ? wallShadow(pl.x, pl.y, w, h) : null;
+            const angled = wall && !!pl.angle;
+            const cols = angled ? wallColumns(p.room, pl.x, pl.y, w, h, pl.angle!) : null;
+            const box = cols ? columnsBox(cols) : { x: pl.x - w / 2, y: wall ? pl.y - h / 2 : pl.y - h, w, h };
+            const top = box.y;
+            const ws = wall ? wallShadow(box.x + box.w / 2, box.y + box.h / 2, box.w, box.h) : null;
+            const IH = 1000;
+            const IW = IH * (w / h);
             return (
               <g
                 key={pl.uid}
@@ -158,8 +164,26 @@ export function Stage(p: Props) {
                     <ellipse key={i} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={SHADOW_COLOR} opacity={s.opacity} filter="url(#kp-blur)" />
                   ))
                 )}
-                <rect className="halo" x={pl.x - w / 2 - 6} y={top - 6} width={w + 12} height={h + 12} rx={8} />
-                <image href={prod.cutout} x={pl.x - w / 2} y={top} width={w} height={h} />
+                <rect className="halo" x={box.x - 6} y={top - 6} width={box.w + 12} height={box.h + 12} rx={8} />
+                {cols ? (
+                  <>
+                    <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="transparent" />
+                    {cols.slice(0, -1).map((_, i) => {
+                      const t = stripTransform(cols, i, IW, IH);
+                      const id = `cp-${pl.uid}-${i}`;
+                      return (
+                        <g key={i} transform={`matrix(${t.a} ${t.b} ${t.c} ${t.d} ${t.e} ${t.f})`}>
+                          <clipPath id={id}>
+                            <rect x={t.u0 - 1} y={0} width={i === cols.length - 2 ? t.du + 1 : t.du * 1.6} height={IH} />
+                          </clipPath>
+                          <image href={prod.cutout} x={0} y={0} width={IW} height={IH} preserveAspectRatio="none" clipPath={`url(#${id})`} />
+                        </g>
+                      );
+                    })}
+                  </>
+                ) : (
+                  <image href={prod.cutout} x={pl.x - w / 2} y={top} width={w} height={h} />
+                )}
               </g>
             );
           })}

@@ -106,16 +106,32 @@ export function CalibratePanel({ calibrations, active, onSelect, onChange, onDon
       )}
 
       {ready && calibrations.length === 1 && active == null && (
-        <p className="note">
-          Optional: draw a second line on something closer or farther away. Pieces then resize as you move them toward or away from the camera.
-        </p>
+        <div className="callout">
+          <b>One more line, so pieces resize as you move them</b>
+          <p className="note">
+            Measure something <b>closer to or farther from the camera</b> than your first line, like the front edge of a table, a door or a chair seat.
+            Then pieces get bigger as you drag them toward you and smaller as you push them back.
+          </p>
+          <p className="note small">Just drag on the photo to draw it.</p>
+        </div>
+      )}
+      {labeled(calibrations).length === 2 && active == null && !warn && (
+        <p className="note ok">Two lines set. Pieces will resize as you move them closer or farther.</p>
       )}
       {warn && <p className="error">{warn}</p>}
       {unlabeled >= 0 && active !== unlabeled && <p className="error">Line {unlabeled + 1} needs a height. Tap it to add one.</p>}
 
-      <button className="btn primary" disabled={!ready} onClick={onDone}>
-        Next: choose pieces
-      </button>
+      {ready && labeled(calibrations).length === 1 && active == null ? (
+        <div className="row wrapgap">
+          <button className="btn" onClick={onDone}>
+            Skip, keep one size
+          </button>
+        </div>
+      ) : (
+        <button className="btn primary" disabled={!ready} onClick={onDone}>
+          Next: choose pieces
+        </button>
+      )}
     </div>
   );
 }

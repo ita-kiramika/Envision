@@ -196,3 +196,22 @@ textarea { resize: vertical; }
   .modal-card { padding: 18px; }
   .card { padding: 14px; }
 }
+
+.callout { background: var(--tint); border-left: 3px solid var(--olive); border-radius: 6px; padding: 12px 14px; margin: 4px 0 12px; }
+.callout .note { margin: 6px 0; color: var(--ink); }
+.callout .note.small { color: var(--mute); margin-bottom: 0; }
+.note.ok { color: var(--olive); }
+
+/* steps: never squeeze the pills into each other */
+.steps li { flex-shrink: 0; }
+.steps .short { display: none; }
+@media (max-width: 600px) {
+  .intro.has-room > h1 { font-size: 22px; margin-bottom: 10px; }
+  .intro.has-room > p { display: none; }
+  .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; overflow: visible; padding-bottom: 0; margin-bottom: 12px; }
+  .steps button { width: 100%; padding: 6px 2px; font-size: 13px; min-height: 38px; }
+  .steps .long { display: none; }
+  .steps .short { display: inline; }
+  .save-state { grid-column: 1 / -1; margin: 0; text-align: right; font-size: 12px; min-height: 0; }
+  .save-state:empty { display: none; }
+}
