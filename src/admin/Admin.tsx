@@ -77,6 +77,129 @@ function LiveNow() {
   );
 }
 
+interface PieceRow { id: string; name: string; artist: string; kind: string; cutout_url: string | null; cutout_status: string; product_url: string }
+
+const asciiKey = (id: string) => id.normalize('NFKD').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 80) || 'piece';
+
+/** Piece images: see which pieces have no usable image, upload your own, or retry the automatic one. */
+function PieceImages() {
+  const [rows, setRows] = useState<PieceRow[] | null>(null);
+  const [show, setShow] = useState<'needs' | 'all'>('needs');
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+
+  const load = () =>
+    db
+      .from('products')
+      .select('id,name,artist,kind,cutout_url,cutout_status,product_url')
+      .eq('available', true)
+      .eq('active', true)
+      .order('artist')
+      .order('name')
+      .then(({ data }) => setRows((data as PieceRow[]) ?? []));
+  useEffect(() => {
+    load();
+  }, []);
+
+  const upload = async (p: PieceRow, f: File) => {
+    setMsg('');
+    if (f.size > 5 * 1024 * 1024) return setMsg('That file is over 5 MB. Please use a smaller one.');
+    const ext = f.type === 'image/png' ? 'png' : f.type === 'image/webp' ? 'webp' : f.type === 'image/jpeg' ? 'jpg' : null;
+    if (!ext) return setMsg('Please use a PNG, WEBP or JPG file.');
+    setBusy(p.id);
+    const path = `manual/${asciiKey(p.id)}-${Date.now()}.${ext}`;
+    const up = await db.storage.from('product-cutouts').upload(path, f, { contentType: f.type });
+    if (up.error) {
+      setBusy(null);
+      return setMsg(`Upload failed: ${up.error.message}`);
+    }
+    const url = db.storage.from('product-cutouts').getPublicUrl(path).data.publicUrl;
+    const { error } = await db.from('products').update({ cutout_url: url, cutout_status: 'manual' }).eq('id', p.id);
+    setBusy(null);
+    if (error) return setMsg(`Saved the file but couldn't update the piece: ${error.message}`);
+    setMsg(`${p.name} updated. It's live in the planner now.`);
+    load();
+  };
+
+  const retry = async (p: PieceRow) => {
+    await db.from('products').update({ cutout_status: 'pending' }).eq('id', p.id);
+    setMsg(`${p.name} is queued for the automatic image again.`);
+    load();
+  };
+
+  if (!rows) return <p className="note">Loading…</p>;
+  const needle = q.trim().toLowerCase();
+  const shown = rows
+    .filter((r) => show === 'all' || r.cutout_status === 'failed' || !r.cutout_url)
+    .filter((r) => !needle || `${r.name} ${r.artist}`.toLowerCase().includes(needle));
+  const counts = {
+    failed: rows.filter((r) => r.cutout_status === 'failed').length,
+    pending: rows.filter((r) => r.cutout_status === 'pending').length,
+    manual: rows.filter((r) => r.cutout_status === 'manual').length,
+  };
+
+  return (
+    <section className="card">
+      <h2>Piece images</h2>
+      <p className="note">
+        {counts.failed} failed · {counts.pending} still being made · {counts.manual} uploaded by you. For tabletop pieces, upload a PNG with a see-through background, cropped
+        close. For wall art, a straight-on photo of just the piece is enough.
+      </p>
+      <div className="row wrapgap toolbar">
+        <div className="seg2" role="group" aria-label="Show">
+          <button aria-pressed={show === 'needs'} onClick={() => setShow('needs')}>Needs an image</button>
+          <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>All pieces</button>
+        </div>
+        <input className="search" type="search" placeholder="Search pieces or artists" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {msg && <p className="note ok">{msg}</p>}
+      {shown.length === 0 ? (
+        <p className="note">Nothing here. Every piece has an image.</p>
+      ) : (
+        <ul className="piece-rows">
+          {shown.map((p) => (
+            <li key={p.id}>
+              <div className="thumb">{p.cutout_url ? <img src={p.cutout_url} alt="" /> : <span>No image</span>}</div>
+              <div>
+                <b>{p.name}</b>
+                <small>
+                  {p.artist} · {p.kind === 'wall' ? 'Wall' : 'Tabletop'} ·{' '}
+                  <span className={`st st-${p.cutout_status}`}>
+                    {{ failed: 'failed', pending: 'being made', ready: 'automatic', manual: 'uploaded by you' }[p.cutout_status] ?? p.cutout_status}
+                  </span>{' '}
+                  · <a href={p.product_url} target="_blank" rel="noopener">listing</a>
+                </small>
+              </div>
+              <div className="row wrapgap">
+                <label className={`btn small primary${busy === p.id ? ' disabled' : ''}`}>
+                  {busy === p.id ? 'Uploading…' : 'Upload image'}
+                  <input
+                    type="file"
+                    accept="image/png,image/webp,image/jpeg"
+                    hidden
+                    disabled={busy === p.id}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) upload(p, f);
+                    }}
+                  />
+                </label>
+                {p.cutout_status !== 'pending' && (
+                  <button className="link" onClick={() => retry(p)}>
+                    Retry automatic
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 const STATUSES = ['new', 'contacted', 'scheduled', 'done', 'spam'];
 const fmt = (n: number) => n.toLocaleString();
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–');
@@ -237,7 +360,7 @@ export function Admin() {
   const [days, setDays] = useState(30);
   const [stats, setStats] = useState<Stats | null>(null);
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState<'usage' | 'consults'>('usage');
+  const [tab, setTab] = useState<'usage' | 'consults' | 'pieces'>('usage');
 
   useEffect(() => {
     db.auth.getSession().then(({ data }) => {
@@ -300,6 +423,9 @@ export function Admin() {
               <button aria-pressed={tab === 'usage'} onClick={() => setTab('usage')}>Usage</button>
               <button aria-pressed={tab === 'consults'} onClick={() => setTab('consults')}>
                 Consult requests ({stats.consults.length})
+              </button>
+              <button aria-pressed={tab === 'pieces'} onClick={() => setTab('pieces')}>
+                Piece images
               </button>
             </div>
             <div className="seg3 range" role="group" aria-label="Date range">
@@ -372,6 +498,8 @@ export function Admin() {
                 </section>
               </div>
             </>
+          ) : tab === 'pieces' ? (
+            <PieceImages />
           ) : stats.consults.length ? (
             <ul className="consults">
               {stats.consults.map((c) => (

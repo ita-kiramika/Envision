@@ -1,5 +1,5 @@
 .admin .toolbar { margin-bottom: 14px; }
-.admin .tabs { min-width: 320px; margin: 0; }
+.admin .tabs { min-width: 460px; margin: 0; grid-template-columns: repeat(3, 1fr); }
 .admin .range { min-width: 260px; margin: 0; }
 .admin .card { margin-bottom: 16px; }
 .signin { max-width: 420px; }
@@ -43,3 +43,15 @@
 .live-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .live-list li { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: #fff; font-size: 14px; }
 .live-list small { display: block; color: var(--mute); font-size: 12.5px; }
+.search { min-height: 40px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; background: #fff; min-width: 240px; }
+.piece-rows { list-style: none; padding: 0; margin: 0; }
+.piece-rows li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.piece-rows .thumb { width: 64px; height: 64px; background: var(--tint); border-radius: 4px; display: grid; place-items: center; overflow: hidden; }
+.piece-rows .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.piece-rows .thumb span { font-size: 11px; color: var(--mute); }
+.piece-rows small { display: block; color: var(--mute); font-size: 13px; }
+.st-failed { color: var(--warn); }
+.st-manual { color: var(--olive); }
+.btn.disabled { opacity: 0.5; pointer-events: none; }
+@media (max-width: 640px) { .admin .tabs { min-width: 0; width: 100%; } .piece-rows li { grid-template-columns: 56px minmax(0, 1fr); } .piece-rows li > .row { grid-column: 1 / -1; } }
+.admin a:not(.btn):not(.brand) { color: var(--olive); }
