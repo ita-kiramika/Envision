@@ -63,3 +63,30 @@ export function trackVisit() {
     })
     .then(() => undefined, () => undefined);
 }
+
+/**
+ * Live presence for the admin page's "On the planner now". Nothing is stored:
+ * each open planner announces its current step until the tab closes.
+ */
+type LiveState = { step: string; pieces: number; device: string; since: number };
+let live: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
+let liveReady = false;
+const liveState: LiveState = { step: 'photo', pieces: 0, device: 'desktop', since: Date.now() };
+
+export function setLive(step: string, pieces: number) {
+  if (!supabase || off()) return;
+  liveState.step = step;
+  liveState.pieces = pieces;
+  liveState.device = device();
+  if (!live) {
+    live = supabase.channel('envision-live', { config: { presence: { key: session } } });
+    live.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        liveReady = true;
+        live?.track({ ...liveState });
+      }
+    });
+    return;
+  }
+  if (liveReady) live.track({ ...liveState });
+}

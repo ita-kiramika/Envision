@@ -13,7 +13,7 @@ import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
 import { labeled } from './lib/scale';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
-import { track, trackVisit } from './lib/track';
+import { setLive, track, trackVisit } from './lib/track';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'place';
 const STEPS: { id: Step; label: string }[] = [
@@ -83,6 +83,8 @@ export default function App() {
     }, 700);
     return () => clearTimeout(t);
   }, [room, roomId, cals, placed]);
+
+  useEffect(() => setLive(room ? step : 'photo', placed.length), [step, room, placed.length]);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const placedProducts = useMemo(

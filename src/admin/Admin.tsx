@@ -24,6 +24,59 @@ const RANGES = [
   { days: 30, label: '30 days' },
   { days: 90, label: '90 days' },
 ];
+const STEP_NAMES: Record<string, string> = { photo: 'Adding a photo', touchup: 'Tidying up', scale: 'Measuring', place: 'Choosing pieces' };
+type LivePerson = { key: string; step: string; pieces: number; device: string; since: number };
+
+/** Who has the planner open right now (Supabase Realtime presence; nothing stored). */
+function LiveNow() {
+  const [people, setPeople] = useState<LivePerson[] | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const ch = db.channel('envision-live');
+    ch.on('presence', { event: 'sync' }, () => {
+      const st = ch.presenceState<Omit<LivePerson, 'key'>>();
+      setPeople(Object.entries(st).map(([key, metas]) => ({ key, ...metas[metas.length - 1] })));
+    }).subscribe();
+    const t = setInterval(() => tick((n) => n + 1), 30000);
+    return () => {
+      clearInterval(t);
+      db.removeChannel(ch);
+    };
+  }, []);
+  const mins = (since: number) => Math.max(1, Math.round((Date.now() - since) / 60000));
+  return (
+    <section className="card live">
+      <h2>
+        <span className={`pulse${people?.length ? ' on' : ''}`} aria-hidden="true" /> On the planner now
+      </h2>
+      {people == null ? (
+        <p className="note">Connecting…</p>
+      ) : people.length === 0 ? (
+        <p className="note">No one right now.</p>
+      ) : (
+        <>
+          <p className="live-count">
+            <b>{people.length}</b> {people.length === 1 ? 'person' : 'people'}
+          </p>
+          <ul className="live-list">
+            {people
+              .sort((a, b) => a.since - b.since)
+              .map((p) => (
+                <li key={p.key}>
+                  <span>{STEP_NAMES[p.step] ?? p.step}</span>
+                  <small>
+                    {p.pieces ? `${p.pieces} piece${p.pieces > 1 ? 's' : ''} placed · ` : ''}
+                    {p.device} · {mins(p.since)} min
+                  </small>
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 const STATUSES = ['new', 'contacted', 'scheduled', 'done', 'spam'];
 const fmt = (n: number) => n.toLocaleString();
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–');
@@ -260,6 +313,7 @@ export function Admin() {
 
           {tab === 'usage' ? (
             <>
+              <LiveNow />
               <div className="tiles">
                 <div className="tile"><span>Visitors</span><b>{fmt(stats.visitors)}</b></div>
                 <div className="tile"><span>Visits</span><b>{fmt(stats.sessions)}</b></div>
