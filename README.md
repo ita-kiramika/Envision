@@ -11,7 +11,7 @@ Prototype this is based on: the Kiramika Room Planner artifact (customer mockups
 
 ## How it works
 
-Lives at **envision.kiramika.com**, separate from the Wix site so the store can move later.
+Lives at **https://envision.kiramika.com**, separate from the Wix site so the store can move later.
 
 | Part | Where | Cost |
 |---|---|---|
