@@ -1,0 +1,3 @@
+-- Applied to the live project as "analytics_and_admin". See the Supabase migration history for the exact SQL.
+-- Summary: admin_users + is_admin(); analytics_events (insert-only for customers, readable by admins);
+-- admin read/update on consult_requests and their photos; admin_stats(since) for the dashboard.

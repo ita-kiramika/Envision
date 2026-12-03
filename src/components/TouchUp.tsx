@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RoomPhoto } from '../lib/types';
 import { editAreas, removalAvailable } from '../lib/api';
 import { enhanceInBrowser } from '../lib/enhance';
+import { track } from '../lib/track';
 
 interface Props {
   room: RoomPhoto;
@@ -197,7 +198,9 @@ export function TouchUp({ room, canUndo, onChange, onUndo, onDone, areas, setAre
     setBusy(areas.some((a) => a.note.trim() && !/^remove/i.test(a.note.trim())) ? 'Making your changes' : 'Removing');
     try {
       const masks = await Promise.all(areas.map(maskFor));
-      setPreview(await editAreas(room, masks, areas.map((a) => a.note.trim() || 'Remove it')));
+      const notes = areas.map((a) => a.note.trim() || 'Remove it');
+      setPreview(await editAreas(room, masks, notes));
+      track('tidy_preview', null, { areas: notes.length, written: notes.filter((n) => !/^remove/i.test(n)).length });
       setShowBefore(false);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Something went wrong.');
@@ -211,6 +214,7 @@ export function TouchUp({ room, canUndo, onChange, onUndo, onDone, areas, setAre
     const p = preview;
     setPreview(null);
     onChange(p, 'Edited');
+    track('tidy_kept');
   };
   const discard = () => {
     if (preview) URL.revokeObjectURL(preview.src);

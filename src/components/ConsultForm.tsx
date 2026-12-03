@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sendConsult, type ConsultRequest } from '../lib/api';
+import { track } from '../lib/track';
 import type { Product } from '../lib/types';
 
 interface Props {
@@ -32,6 +33,7 @@ export function ConsultForm({ pieces, editRequests, getImage, onClose }: Props) 
     try {
       await sendConsult(f, await getImage());
       setState('sent');
+      track('consult_sent', null, { pieces: pieces.length });
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : 'Could not send.');
       setState('idle');

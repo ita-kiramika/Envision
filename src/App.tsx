@@ -13,6 +13,7 @@ import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
 import { labeled } from './lib/scale';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
+import { track, trackVisit } from './lib/track';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'place';
 const STEPS: { id: Step; label: string }[] = [
@@ -50,6 +51,7 @@ export default function App() {
   const name = useRef(roomName());
 
   useEffect(() => {
+    trackVisit();
     fetchProducts()
       .then(async (list) => {
         const wanted = initialProductIds();
@@ -100,6 +102,7 @@ export default function App() {
     const p: Placed = { uid: uid(), productId, x, y, nudge: 0 };
     setPlaced((l) => [...l, p]);
     setSelected(p.uid);
+    track('piece_added', productId);
   };
 
   const arrangementBlob = async () => (room ? renderArrangement(room, placed, byId, labeled(cals)) : null);
@@ -108,7 +111,10 @@ export default function App() {
     setSaving(true);
     try {
       const b = await arrangementBlob();
-      if (b) await saveOrShare(b, 'kiramika-in-my-space.jpg');
+      if (b) {
+        await saveOrShare(b, 'kiramika-in-my-space.jpg');
+        track('picture_saved', null, { pieces: placed.length });
+      }
     } finally {
       setSaving(false);
     }
@@ -135,6 +141,7 @@ export default function App() {
     setCals(r.cals);
     setPlaced(r.placed);
     setRoomId(r.id);
+    track('room_reopened');
     setStep(labeled(r.cals).length ? 'place' : r.cals.length ? 'scale' : 'touchup');
   };
 
@@ -190,6 +197,7 @@ export default function App() {
         <>
           <Uploader
             onPhoto={(r) => {
+              track('photo_added');
               reset();
               name.current = roomName();
               setHistory([r]);
@@ -254,6 +262,7 @@ export default function App() {
                 onSelect={setActiveCal}
                 onChange={setCals}
                 onDone={() => {
+                  track('measured', null, { lines: labeled(cals).length });
                   setCals((l) => labeled(l));
                   setActiveCal(null);
                   setStep('place');
@@ -271,7 +280,10 @@ export default function App() {
                     setSelected(null);
                   }}
                   onNudge={(id, n) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, nudge: n } : p)))}
-                  onDetails={setDetails}
+                  onDetails={(id) => {
+                    setDetails(id);
+                    track('details_opened', id, { from: 'list' });
+                  }}
                 />
 
                 {placedProducts.length > 0 && (
@@ -280,11 +292,11 @@ export default function App() {
                     <ul>
                       {placedProducts.map((p) => (
                         <li key={p.id}>
-                          <button className="link tight left" onClick={() => setDetails(p.id)}>
+                          <button className="link tight left" onClick={() => { setDetails(p.id); track('details_opened', p.id, { from: 'shop panel' }); }}>
                             {p.name}
                           </button>
                           <span className="price">{p.price ?? ''}</span>
-                          <a className="btn small primary" href={p.url} target="_blank" rel="noopener">
+                          <a className="btn small primary" href={p.url} target="_blank" rel="noopener" onClick={() => track('shop_clicked', p.id, { from: 'shop panel' })}>
                             Shop
                           </a>
                         </li>
@@ -304,7 +316,7 @@ export default function App() {
                     <button className="btn primary" disabled={!placed.length || saving} onClick={savePicture}>
                       {saving ? 'Saving…' : 'Save picture'}
                     </button>
-                    <button className="btn" onClick={() => setConsultOpen(true)}>
+                    <button className="btn" onClick={() => { setConsultOpen(true); track('consult_opened'); }}>
                       Request a live consult
                     </button>
                   </div>
