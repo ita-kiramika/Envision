@@ -11,34 +11,53 @@ Prototype this is based on: the Kiramika Room Planner artifact (customer mockups
 
 ## How it works
 
-1. **Photo.** Read and resized in the browser. It only goes to the server when the customer uses a touch-up (processed and returned, not stored) or sends a consult request (stored with the request).
-2. **Touch-up.** `POST /api/remove` fills brushed areas with LaMa inpainting. `POST /api/enhance` does denoise, white balance, shadow lift, local contrast and gentle sharpening (stronger for dark photos). Every edit is undoable.
-3. **Scale.** The customer draws one line over a reference object and picks what it is. That gives pixels per inch at that spot. An optional second line at a different depth lets pieces grow as they're dragged toward the camera and shrink as they move away (linear in y, clamped). See `src/lib/scale.ts`.
-4. **Place.** Each piece is drawn at `heightIn × pixels-per-inch` at its base, with a soft contact shadow. Pieces lower in the frame draw in front.
-5. **Save or consult.** Save renders the scene to a JPEG. "Request a live consult" sends name, email, phone, video/phone/in-person, good times, photo-edit requests, a message, the pieces placed and the arranged photo to `POST /api/consult`. It's saved in SQLite and emailed to info@kiramika.com when SMTP is configured. Nothing is sent to the customer automatically.
+Lives at **envision.kiramika.com**, separate from the Wix site so the store can move later.
+
+| Part | Where | Cost |
+|---|---|---|
+| Web app (this repo, static) | GitHub Pages | Free |
+| Catalog, consult requests, consult photos | Supabase project `kiramika-envision` | Free tier |
+| Email to Kiramika on each consult | Supabase Edge Function `notify-consult` + Resend | Free tier |
+| Object removal (AI fill) | Hugging Face Space (Docker, `server/`) | Free CPU |
+| Domain `envision.kiramika.com` | CNAME record in kiramika.com DNS (Wix today) | Free |
+
+1. **Photo.** Taken with the camera or chosen. Read and resized in the browser.
+2. **Touch up.** Brighten and clean up runs in the browser. Removing objects sends the photo and the brushed mask to the Space, which returns the edited photo and keeps nothing. Without `VITE_AI_URL` the Remove tool is hidden.
+3. **Scale.** One line over something of known height. An optional second line handles depth. See `src/lib/scale.ts`.
+4. **Choose pieces.** Catalog from the Supabase `products` table (falls back to `public/products/products.json`). Pieces sit at true size with soft shadows.
+5. **Save or consult.** Save renders a JPEG. A consult request uploads the arranged photo to the private `consult-images` bucket, inserts a row in `consult_requests`, and calls `notify-consult`, which emails info@kiramika.com. Customers can submit but never read requests (row-level security). Nothing is sent to the customer automatically.
 
 ## Run it
 
-Frontend:
 ```bash
 npm install
-VITE_API_URL=http://localhost:8000 npm run dev
-npm test         # scale math tests
-npm run build    # static site in dist/
+cp .env.example .env.local   # fill in the anon key (public)
+npm run dev
+npm test
 ```
 
-Backend (Python 3.11+):
+Photo tool locally:
 ```bash
 cd server
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt pytest httpx
-uvicorn app.main:app --reload --port 8000   # downloads the LaMa model (~200 MB) on first removal
-pytest -q                                   # API tests (uses the real model)
+uvicorn app.main:app --reload --port 7860   # downloads the model (~200 MB) on first removal
+pytest -q
 ```
 
-Deploy the backend with `server/Dockerfile` (build from the repo root: `docker build -f server/Dockerfile .`). It needs about 2 GB RAM. Render, Railway or Fly all work. Mount a volume at `/data` so consult requests persist. Settings are in `server/.env.example`.
+## Deploy
 
-The frontend still works with no backend: touch-up shows an error and the catalog falls back to `products.json`.
+- **Site:** every push to `main` runs `.github/workflows/deploy-site.yml` (tests, build, publish to GitHub Pages). In the repo: Settings > Pages > Source: GitHub Actions; custom domain `envision.kiramika.com`; Enforce HTTPS. `public/CNAME` holds the domain.
+- **DNS:** `envision` CNAME to `<github-username>.github.io`.
+- **Photo tool:** create a Docker Space on Hugging Face (free CPU). Add repo secret `HF_TOKEN` (write) and repo variable `HF_SPACE` (`owner/space-name`). Pushes that touch `server/` deploy it. Then set `VITE_AI_URL` in `.env.production` to the Space URL.
+- **Email:** create a Resend account, verify `kiramika.com` (DNS records), then set the Edge Function secret `RESEND_API_KEY` in Supabase. Optional secrets: `CONSULT_TO` (default info@kiramika.com), `CONSULT_FROM`.
+- **Viewing requests:** Supabase dashboard > Table editor > `consult_requests` (photos in Storage > `consult-images`). Update `status` as you go.
+- **Free tier note:** Supabase pauses a free project after a week with no traffic; the Space sleeps after 48 hours idle and takes about a minute to wake.
+
+## Camera
+
+- **Phones and tablets:** "Take a photo" opens the phone's camera app (`<input capture="environment">`).
+- **Desktops and laptops:** a live webcam view (`getUserMedia`, needs https). If the camera is blocked, the app offers "Choose a photo".
 
 ## Project layout
 
@@ -49,10 +68,10 @@ scripts/make_cutout.py          makes a cutout from a product photo (background 
 src/App.tsx                     the four steps: photo, touch up, scale, choose pieces
 src/components/TouchUp.tsx      brush-to-remove, brighten, undo, edit requests
 src/components/ConsultForm.tsx  live consult request
-src/lib/api.ts                  calls to the backend
-server/app/main.py              API: enhance, remove, consult, products, admin list
-server/app/imaging.py           enhancement + LaMa removal
-server/app/consults.py          SQLite storage + email to Kiramika
+src/lib/api.ts                  Supabase (catalog, consults) and the photo tool
+src/lib/enhance.ts              in-browser brighten and clean up (+ tests)
+supabase/                       database schema and the notify-consult function
+server/                         photo tool for the Hugging Face Space (LaMa removal)
 src/components/Stage.tsx        SVG stage: drawing calibration lines, dragging pieces
 src/lib/scale.ts                calibration and pixels-per-inch math (+ tests)
 src/lib/exportImage.ts          save picture
@@ -87,20 +106,16 @@ Every push to `main` redeploys. GitHub Actions runs the tests on each push (`.gi
 - **Phones and tablets:** "Take a photo" opens the phone's own camera app (`<input capture="environment">`). Best quality, and it works inside the Wix embed.
 - **Desktops and laptops:** "Take a photo" opens a live webcam view (`getUserMedia`). Browsers only allow this on https and, inside an iframe, only if the iframe has `allow="camera"`. Wix's "Embed a site" iframe may not, in which case the app says so and offers "Choose a photo". To get webcam inside Wix, link to the planner as its own page, or embed it with Wix's custom HTML element: `<iframe src="https://planner.kiramika.com" allow="camera" style="width:100%;height:1100px;border:0"></iframe>`.
 
-## Putting it on kiramika.com (Wix)
+## Linking from kiramika.com
 
-After deploying, in the Wix Editor add **Embed Code > Embed a site** (or the custom HTML element above) pointing at the planner's address. A "See it in your space" button on product pages can link straight to it.
-
-- Product pages can link to the planner with a piece preselected: `https://<planner-host>/?product=peach-ranunculus-michael-golden` (comma-separate several ids).
-- The app posts `{type: 'kiramika-room-planner:height', height}` to the parent so a Velo snippet can resize the iframe. Optional.
-- "View piece" links open with `target="_top"` so they leave the iframe.
+Add a "See it in your space" button on product pages linking to `https://envision.kiramika.com/?product=<id>` (comma-separate several ids). The app does not depend on the store platform.
 
 ## Next up (not built yet)
 
-- **Catalog from Wix Stores.** Replace `products.json` with a small endpoint (Wix Velo HTTP function or the Wix Stores Catalog V3 API) that returns the same shape. Needs a `heightIn` field and a cutout image per product, best as custom fields in the product onboarding form so artists supply height and a straight-on photo.
+- **Catalog sync.** Fill the Supabase `products` table from the store (Wix today, whatever replaces it later). Each product needs a height and a cutout, best as fields in the artist onboarding form.
 - **Cutouts in the onboarding pipeline.** Run `make_cutout.py` automatically when a product is added (Form → Sheets → Drive → Wix flow).
 - **Wall art.** Pieces hung on a wall need width and a different anchor (center, not base).
 - **Consult scheduling.** Link the consult confirmation to a booking tool (Calendly or Wix Bookings) so customers pick a time directly.
-- **Consult inbox.** A simple page for Kiramika to see requests (the API already has `GET /api/consults` behind ADMIN_TOKEN).
+- **Consult inbox.** A simple signed-in page for Kiramika to see and update requests (today: Supabase dashboard).
 - **Smarter selection.** Tap an object to select it for removal (segmentation) instead of brushing.
 - **Analytics.** Track opens, pieces placed, saves, click-through to product.

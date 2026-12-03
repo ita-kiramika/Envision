@@ -1,0 +1,24 @@
+name: Deploy photo tool (Hugging Face Space)
+# Pushes server/ to the Space. Needs repo secret HF_TOKEN (write) and variable HF_SPACE (e.g. kiramika/envision-photo-tool).
+on:
+  push:
+    branches: [main]
+    paths: ['server/**']
+  workflow_dispatch:
+jobs:
+  sync:
+    if: ${{ vars.HF_SPACE != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Push server/ to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          cd server
+          git init -q -b main
+          git config user.email "envision@kiramika.com"
+          git config user.name "Kiramika deploy"
+          git add -A && git commit -qm "Deploy from ${GITHUB_SHA::7}"
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main

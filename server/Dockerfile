@@ -1,12 +1,13 @@
+# Hugging Face Space (Docker SDK). Free CPU hardware is enough: removal takes a few seconds.
 FROM python:3.12-slim
-WORKDIR /srv
+RUN useradd -m -u 1000 user
+WORKDIR /home/user/app
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
-COPY server/requirements.txt .
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-# Bake the LaMa model into the image so the first removal isn't slow.
-ADD https://github.com/enesmsahin/simple-lama-inpainting/releases/download/v0.1.0/big-lama.pt /srv/models/big-lama.pt
-ENV LAMA_MODEL_PATH=/srv/models/big-lama.pt DATA_DIR=/data PRODUCTS_FILE=/srv/products.json
-COPY server/app ./app
-COPY public/products/products.json /srv/products.json
-EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+ADD --chown=user https://github.com/enesmsahin/simple-lama-inpainting/releases/download/v0.1.0/big-lama.pt /home/user/models/big-lama.pt
+ENV LAMA_MODEL_PATH=/home/user/models/big-lama.pt
+COPY --chown=user app ./app
+USER user
+EXPOSE 7860
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]

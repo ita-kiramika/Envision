@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomPhoto } from '../lib/types';
-import { enhancePhoto, removeMarked } from '../lib/api';
+import { removalAvailable, removeMarked } from '../lib/api';
+import { enhanceInBrowser } from '../lib/enhance';
 
 interface Props {
   room: RoomPhoto;
@@ -27,6 +28,7 @@ export function TouchUp({ room, canUndo, onChange, onUndo, editRequests, setEdit
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [enhanced, setEnhanced] = useState(false);
+  const canRemove = removalAvailable();
 
   // brush size in image px, relative to the photo so it feels the same on any resolution
   const brushPx = (brush / 1000) * Math.max(room.width, room.height);
@@ -107,7 +109,7 @@ export function TouchUp({ room, canUndo, onChange, onUndo, editRequests, setEdit
           className="touch-canvas"
           style={{ aspectRatio: `${room.width} / ${room.height}` }}
           onPointerDown={(e) => {
-            if (busy) return;
+            if (busy || !canRemove) return;
             painting.current = true;
             last.current = null;
             (e.target as Element).setPointerCapture(e.pointerId);
@@ -118,13 +120,18 @@ export function TouchUp({ room, canUndo, onChange, onUndo, editRequests, setEdit
           onPointerCancel={() => (painting.current = false)}
           aria-label="Your photo. Brush over anything you'd like removed."
         />
-        <div className="hint">{busy ? `${busy}… this takes a few seconds` : 'Brush over anything you want removed.'}</div>
+        <div className="hint">{busy ? `${busy}… this takes a few seconds` : canRemove ? 'Brush over anything you want removed.' : 'Your photo'}</div>
       </section>
 
       <aside className="side">
         <div className="card">
           <h2>Step 2: Touch up your photo</h2>
-          <p className="note">Optional. Clear a spot for new art by brushing over pieces you'd move, then tap Remove.</p>
+          <p className="note">
+            Optional.{' '}
+            {canRemove ? "Clear a spot for new art by brushing over pieces you'd move, then tap Remove." : 'Brighten a dark photo, or tell us what you would like changed.'}
+          </p>
+          {canRemove && (
+          <>
           <label className="field">
             <span>Brush size</span>
             <input type="range" min={10} max={120} value={brush} onChange={(e) => setBrush(+e.target.value)} />
@@ -137,11 +144,13 @@ export function TouchUp({ room, canUndo, onChange, onUndo, editRequests, setEdit
               Clear marks
             </button>
           </div>
+          </>
+          )}
           <div className="row wrapgap" style={{ marginTop: 8 }}>
             <button
               className="btn"
               disabled={!!busy || enhanced}
-              onClick={() => run('Brightening', () => enhancePhoto(room)).then(() => setEnhanced(true))}
+              onClick={() => run('Brightening', () => enhanceInBrowser(room)).then(() => setEnhanced(true))}
             >
               {enhanced ? 'Brightened' : 'Brighten and clean up'}
             </button>
@@ -150,7 +159,7 @@ export function TouchUp({ room, canUndo, onChange, onUndo, editRequests, setEdit
             </button>
           </div>
           {err && <p className="error">{err}</p>}
-          <p className="note small">To use these, your photo is sent securely to Kiramika to be processed. It isn't shared or kept.</p>
+          {canRemove && <p className="note small">Removing sends your photo securely to Kiramika's photo tool. It isn't shared or kept. Brightening happens on your device.</p>}
 
           <label className="field">
             <span>Anything else you'd like changed? (optional)</span>

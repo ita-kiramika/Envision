@@ -1,7 +1,20 @@
+import { createClient } from '@supabase/supabase-js';
 import type { Product, RoomPhoto } from './types';
 
-/** API base, e.g. https://planner-api.kiramika.com. Empty = same origin. */
-export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+/**
+ * Backends:
+ * - Supabase (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY): catalog, consult requests, consult photos, email notice.
+ * - AI server (VITE_AI_URL): object removal only. Optional; the Remove tool is hidden without it.
+ * Both keys are public by design. Row-level security only lets customers read active
+ * products and submit (never read) consult requests.
+ */
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+export const AI_URL = (import.meta.env.VITE_AI_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+
+export const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } }) : null;
+
+export const removalAvailable = () => Boolean(AI_URL);
 
 async function photoBlob(room: RoomPhoto): Promise<Blob> {
   return (await fetch(room.src)).blob();
@@ -18,33 +31,58 @@ async function asRoom(res: Response): Promise<RoomPhoto> {
     throw new Error(msg);
   }
   const blob = await res.blob();
-  const src = URL.createObjectURL(blob);
   const bmp = await createImageBitmap(blob);
-  const room = { src, width: bmp.width, height: bmp.height };
+  const room = { src: URL.createObjectURL(blob), width: bmp.width, height: bmp.height };
   bmp.close();
   return room;
 }
 
-export async function enhancePhoto(room: RoomPhoto): Promise<RoomPhoto> {
-  const fd = new FormData();
-  fd.append('photo', await photoBlob(room), 'room.jpg');
-  return asRoom(await fetch(`${API}/api/enhance`, { method: 'POST', body: fd }));
-}
-
 export async function removeMarked(room: RoomPhoto, mask: Blob): Promise<RoomPhoto> {
+  if (!AI_URL) throw new Error('Removing objects is not available right now.');
   const fd = new FormData();
   fd.append('photo', await photoBlob(room), 'room.jpg');
   fd.append('mask', mask, 'mask.png');
-  return asRoom(await fetch(`${API}/api/remove`, { method: 'POST', body: fd }));
+  let res: Response;
+  try {
+    res = await fetch(`${AI_URL}/api/remove`, { method: 'POST', body: fd });
+  } catch {
+    throw new Error('Our photo tool is waking up. Please try again in a minute.');
+  }
+  return asRoom(res);
 }
 
-/** Catalog from the API, falling back to the bundled list (works with no server). */
+interface ProductRow {
+  id: string;
+  name: string;
+  artist: string;
+  height_in: number;
+  width_in: number | null;
+  depth_in: number | null;
+  price: string | null;
+  cutout_url: string;
+  product_url: string;
+}
+
+/** Catalog from Supabase, falling back to the bundled list. */
 export async function fetchProducts(): Promise<Product[]> {
-  try {
-    const r = await fetch(`${API}/api/products`);
-    if (r.ok) return await r.json();
-  } catch {
-    /* fall through */
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('products')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,product_url')
+      .order('sort');
+    if (!error && data?.length) {
+      return (data as ProductRow[]).map((r) => ({
+        id: r.id,
+        name: r.name,
+        artist: r.artist,
+        heightIn: Number(r.height_in),
+        widthIn: r.width_in ?? undefined,
+        depthIn: r.depth_in ?? undefined,
+        price: r.price ?? undefined,
+        cutout: r.cutout_url,
+        url: r.product_url,
+      }));
+    }
   }
   return (await fetch('products/products.json')).json();
 }
@@ -61,26 +99,31 @@ export interface ConsultRequest {
   website: string; // honeypot
 }
 
+const FAIL = 'We could not send your request. Please try again or email info@kiramika.com.';
+
 export async function sendConsult(req: ConsultRequest, image: Blob | null): Promise<void> {
-  const fd = new FormData();
-  fd.append('name', req.name);
-  fd.append('email', req.email);
-  fd.append('phone', req.phone);
-  fd.append('preferred_times', req.preferredTimes);
-  fd.append('contact_method', req.contactMethod);
-  fd.append('message', req.message);
-  fd.append('edit_requests', req.editRequests);
-  fd.append('pieces', JSON.stringify(req.pieces));
-  fd.append('website', req.website);
-  if (image) fd.append('image', image, 'arrangement.jpg');
-  const r = await fetch(`${API}/api/consult`, { method: 'POST', body: fd });
-  if (!r.ok) {
-    let msg = 'We could not send your request. Please try again or email info@kiramika.com.';
-    try {
-      msg = (await r.json()).detail ?? msg;
-    } catch {
-      /* not json */
-    }
-    throw new Error(msg);
+  if (req.website) return; // bot
+  if (!supabase) throw new Error(FAIL);
+  const id = crypto.randomUUID();
+  let imagePath: string | null = null;
+  if (image) {
+    const path = `consults/${id}.jpg`;
+    const up = await supabase.storage.from('consult-images').upload(path, image, { contentType: 'image/jpeg', upsert: false });
+    if (!up.error) imagePath = path; // still send the request if the photo fails
   }
+  const { error } = await supabase.from('consult_requests').insert({
+    id,
+    name: req.name.trim(),
+    email: req.email.trim(),
+    phone: req.phone.trim() || null,
+    preferred_times: req.preferredTimes.trim() || null,
+    contact_method: req.contactMethod,
+    message: req.message.trim() || null,
+    edit_requests: req.editRequests.trim() || null,
+    pieces: req.pieces,
+    image_path: imagePath,
+  });
+  if (error) throw new Error(error.message.includes('email') ? 'Please check your email address.' : FAIL);
+  // Email Kiramika. Fire and forget: the request is already saved.
+  supabase.functions.invoke('notify-consult', { body: { id } }).catch(() => undefined);
 }
