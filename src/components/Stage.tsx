@@ -9,9 +9,10 @@ interface Props {
   room: RoomPhoto;
   mode: Mode;
   calibrations: Calibration[];
-  /** Inches the next drawn calibration line represents. */
-  pendingInches: number;
-  onAddCalibration: (c: Calibration) => void;
+  /** Index of the measuring line being edited. */
+  activeCal: number | null;
+  onSelectCal: (i: number | null) => void;
+  onCalibrationsChange: (c: Calibration[]) => void;
   placed: Placed[];
   products: Map<string, Product>;
   /** Natural aspect (w/h) of each product cutout, keyed by product id. */
@@ -25,6 +26,7 @@ export function Stage(p: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [draft, setDraft] = useState<Calibration | null>(null);
   const drag = useRef<{ uid: string; dx: number; dy: number } | null>(null);
+  const endDrag = useRef<{ i: number; end: 1 | 2 } | null>(null);
 
   const toImage = (e: React.PointerEvent) => {
     const s = svg.current!;
@@ -39,9 +41,22 @@ export function Stage(p: Props) {
   const onDown = (e: React.PointerEvent<SVGSVGElement>) => {
     const pt = toImage(e);
     if (p.mode === 'calibrate') {
-      if (p.calibrations.length >= 2 || p.pendingInches <= 0) return;
-      setDraft({ x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, inches: p.pendingInches });
+      const t = e.target as Element;
+      const h = t.closest('[data-end]');
+      const ln = t.closest('[data-cal]');
+      if (h) {
+        const i = +h.getAttribute('data-cal-i')!;
+        endDrag.current = { i, end: h.getAttribute('data-end') === '1' ? 1 : 2 };
+        p.onSelectCal(i);
+      } else if (ln) {
+        p.onSelectCal(+ln.getAttribute('data-cal')!);
+        return;
+      } else {
+        if (p.calibrations.length >= 2) return p.onSelectCal(null);
+        setDraft({ x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, inches: 0 });
+      }
       svg.current!.setPointerCapture(e.pointerId);
+      e.preventDefault();
       return;
     }
     const g = (e.target as Element).closest('[data-uid]');
@@ -56,14 +71,25 @@ export function Stage(p: Props) {
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const pt = toImage(e);
     if (draft) return setDraft({ ...draft, x2: pt.x, y2: pt.y });
+    if (endDrag.current) {
+      const { i, end } = endDrag.current;
+      const x = clampX(pt.x);
+      const y = Math.max(0, Math.min(p.room.height, pt.y));
+      p.onCalibrationsChange(p.calibrations.map((c, j) => (j !== i ? c : end === 1 ? { ...c, x1: x, y1: y } : { ...c, x2: x, y2: y })));
+      return;
+    }
     if (drag.current) p.onMove(drag.current.uid, clampX(pt.x + drag.current.dx), clampY(pt.y + drag.current.dy));
   };
   const onUp = () => {
     if (draft) {
-      if (Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1) > 8) p.onAddCalibration(draft);
+      if (Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1) > 8) {
+        p.onCalibrationsChange([...p.calibrations, draft]);
+        p.onSelectCal(p.calibrations.length);
+      }
       setDraft(null);
     }
     drag.current = null;
+    endDrag.current = null;
   };
   const onKey = (e: React.KeyboardEvent, uid: string) => {
     const d = e.shiftKey ? 10 : 2;
@@ -139,21 +165,42 @@ export function Stage(p: Props) {
           })}
 
       {p.mode === 'calibrate' &&
-        lines.map((c, i) => (
-          <g key={i} className="cal-line">
-            <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} strokeWidth={lineW * 2.2} stroke="#fff" />
-            <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} strokeWidth={lineW} stroke="#556B2F" />
-            {[
-              [c.x1, c.y1],
-              [c.x2, c.y2],
-            ].map(([x, y], j) => (
-              <circle key={j} cx={x} cy={y} r={lineW * 3} fill="#556B2F" stroke="#fff" strokeWidth={lineW} />
-            ))}
-            <text x={c.x2 + lineW * 6} y={c.y2} fontSize={lineW * 12} fill="#fff" stroke="#1d1f1a" strokeWidth={lineW * 0.8} paintOrder="stroke">
-              {c.inches}"
-            </text>
-          </g>
-        ))}
+        lines.map((c, i) => {
+          const on = i === p.activeCal || c === draft;
+          const color = c.inches > 0 ? '#556B2F' : '#C8862E';
+          const tag = c.inches > 0 ? `${c.inches}"` : '?';
+          return (
+            <g key={i} className={`cal-line${on ? ' on' : ''}`} data-cal={c === draft ? undefined : i}>
+              {/* wide invisible stroke makes the line easy to tap */}
+              <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} strokeWidth={lineW * 10} stroke="transparent" />
+              <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} strokeWidth={lineW * (on ? 3 : 2.2)} stroke="#fff" />
+              <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} strokeWidth={lineW} stroke={color} />
+              {(
+                [
+                  [c.x1, c.y1, 1],
+                  [c.x2, c.y2, 2],
+                ] as const
+              ).map(([x, y, end]) => (
+                <g key={end} data-end={end} data-cal-i={i} className="cal-end">
+                  <circle cx={x} cy={y} r={lineW * 9} fill="transparent" />
+                  <circle cx={x} cy={y} r={lineW * (on ? 4 : 3)} fill={color} stroke="#fff" strokeWidth={lineW} />
+                </g>
+              ))}
+              <text
+                x={Math.max(c.x1, c.x2) + lineW * 7}
+                y={(c.y1 + c.y2) / 2}
+                fontSize={lineW * 13}
+                fill="#fff"
+                stroke="#3C2C19"
+                strokeWidth={lineW * 0.9}
+                paintOrder="stroke"
+                dominantBaseline="middle"
+              >
+                {`Line ${i + 1}: ${tag}`}
+              </text>
+            </g>
+          );
+        })}
     </svg>
   );
 }

@@ -25,7 +25,7 @@ def _room():
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"ok": True}
+    assert client.get("/api/health").json()["ok"] is True
 
 
 def test_enhance_returns_same_size_jpeg(client):
@@ -51,4 +51,71 @@ def test_remove_erases_brushed_object(client):
 def test_remove_needs_a_mask(client):
     empty = cv2.imencode(".png", np.zeros((600, 800), np.uint8))[1].tobytes()
     r = client.post("/api/remove", files={"photo": ("a.jpg", _jpg(_room()), "image/jpeg"), "mask": ("m.png", empty, "image/png")})
+    assert r.status_code == 400
+
+
+def _png(m):
+    return cv2.imencode(".png", m)[1].tobytes()
+
+
+def _vase_mask():
+    m = np.zeros((600, 800), np.uint8)
+    cv2.circle(m, (390, 335), 110, 255, -1)  # a loose circle around the vase
+    return m
+
+
+def test_edit_removes_circled_area(client):
+    r = client.post(
+        "/api/edit",
+        files=[("photo", ("a.jpg", _jpg(_room()), "image/jpeg")), ("masks", ("m0.png", _png(_vase_mask()), "image/png"))],
+        data={"notes": '["Remove it"]'},
+    )
+    assert r.status_code == 200
+    out = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
+    assert out[300:400, 370:410].mean() > 150
+
+
+def test_edit_written_change_is_off_without_key(client, monkeypatch):
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    r = client.post(
+        "/api/edit",
+        files=[("photo", ("a.jpg", _jpg(_room()), "image/jpeg")), ("masks", ("m0.png", _png(_vase_mask()), "image/png"))],
+        data={"notes": '["make this a green plant"]'},
+    )
+    assert r.status_code == 501
+
+
+def test_edit_written_change_uses_generative(client, monkeypatch):
+    from app import generative
+
+    monkeypatch.setenv("FAL_KEY", "test")
+    calls = []
+
+    def fake(crop, mask, prompt):
+        calls.append(prompt)
+        out = crop.copy()
+        out[mask > 0] = (0, 200, 0)
+        return out
+
+    monkeypatch.setattr(generative, "_call_fal", fake)
+    r = client.post(
+        "/api/edit",
+        files=[("photo", ("a.jpg", _jpg(_room()), "image/jpeg")), ("masks", ("m0.png", _png(_vase_mask()), "image/png"))],
+        data={"notes": '["make this a green plant"]'},
+    )
+    assert r.status_code == 200 and calls and "green plant" in calls[0]
+    out = cv2.cvtColor(cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+    assert out[320:350, 380:400, 1].mean() > 150  # green in the middle of the circle
+    assert abs(int(out[50, 50].mean()) - 225) < 8  # rest of the photo untouched
+
+
+def test_is_removal():
+    from app.generative import is_removal
+
+    assert is_removal("") and is_removal("Remove it") and is_removal("get rid of the lamp")
+    assert not is_removal("paint the wall white")
+
+
+def test_cutout_rejects_other_hosts(client):
+    r = client.post("/api/cutout", json={"image_url": "https://example.com/a.jpg"})
     assert r.status_code == 400

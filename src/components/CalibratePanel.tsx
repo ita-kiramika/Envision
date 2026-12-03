@@ -1,71 +1,120 @@
-import { useState } from 'react';
 import type { Calibration } from '../lib/types';
-import { REFERENCE_OBJECTS, calibrationPpi } from '../lib/scale';
+import { REFERENCE_OBJECTS, calibrationBaseY, calibrationPpi, labeled } from '../lib/scale';
 
 interface Props {
   calibrations: Calibration[];
-  pendingInches: number;
-  setPendingInches: (n: number) => void;
-  onRemove: (i: number) => void;
+  active: number | null;
+  onSelect: (i: number | null) => void;
+  onChange: (c: Calibration[]) => void;
   onDone: () => void;
 }
 
-export function CalibratePanel({ calibrations, pendingInches, setPendingInches, onRemove, onDone }: Props) {
-  const [refIdx, setRefIdx] = useState(0);
-  const custom = REFERENCE_OBJECTS[refIdx].inches === 0;
+/**
+ * Step 3. Draw first, then say what it was. Every line's height stays editable,
+ * so picking the wrong preset is never a dead end.
+ */
+export function CalibratePanel({ calibrations, active, onSelect, onChange, onDone }: Props) {
+  const cur = active != null ? calibrations[active] : null;
+  const ready = labeled(calibrations).length > 0;
+  const unlabeled = calibrations.findIndex((c) => !(c.inches > 0));
+
+  const update = (i: number, patch: Partial<Calibration>) => onChange(calibrations.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const remove = (i: number) => {
+    onChange(calibrations.filter((_, j) => j !== i));
+    onSelect(null);
+  };
+
+  // Two lines that disagree wildly usually mean a wrong height was typed.
+  let warn = '';
+  const ls = labeled(calibrations);
+  if (ls.length === 2) {
+    const [a, b] = ls;
+    const r = calibrationPpi(a) / calibrationPpi(b);
+    const near = Math.abs(calibrationBaseY(a) - calibrationBaseY(b)) < 0.15 * Math.max(calibrationBaseY(a), calibrationBaseY(b));
+    if (near && (r > 1.6 || r < 1 / 1.6)) warn = 'Your two lines disagree a lot for things at the same distance. Check that each height is right.';
+  }
 
   return (
     <div className="card">
-      <h2>Step 3: Show us the scale</h2>
-      <p className="note">
-        Pick something in your photo with a known height, then drag a line from its top to its bottom. For the most accurate
-        result, measure something on the same surface where the art will go.
-      </p>
+      <h2>Measure one thing</h2>
+      <p className="note">This tells us how big things are in your photo, so each piece shows at its true size.</p>
 
-      <label className="field">
-        <span>I'm measuring</span>
-        <select
-          value={refIdx}
-          onChange={(e) => {
-            const i = +e.target.value;
-            setRefIdx(i);
-            setPendingInches(REFERENCE_OBJECTS[i].inches);
-          }}
-        >
-          {REFERENCE_OBJECTS.map((r, i) => (
-            <option key={r.label} value={i}>
-              {r.label}
-              {r.inches ? ` (${r.inches}")` : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      {custom && (
-        <label className="field">
-          <span>Its height in inches</span>
-          <input type="number" inputMode="decimal" min={0.5} step={0.25} value={pendingInches || ''} onChange={(e) => setPendingInches(+e.target.value)} />
-        </label>
-      )}
+      <ol className="guide">
+        <li className={calibrations.length === 0 ? 'now' : 'done'}>
+          Find something with a height you know, like a light switch, a door, or a table. Best if it sits near where the art will go.
+        </li>
+        <li className={calibrations.length === 0 ? '' : 'done'}>On the photo, drag a line from its top to its bottom.</li>
+        <li className={cur && !(cur.inches > 0) ? 'now' : ready ? 'done' : ''}>Tell us what you measured.</li>
+      </ol>
 
-      <ul className="cal-list">
-        {calibrations.map((c, i) => (
-          <li key={i}>
-            <span>
-              Line {i + 1}: {c.inches}" ({calibrationPpi(c).toFixed(1)} px per inch)
-            </span>
-            <button className="link" onClick={() => onRemove(i)}>
-              Remove
+      {cur && active != null && (
+        <div className="cal-edit">
+          <b>Line {active + 1}: what did you measure?</b>
+          <div className="chips">
+            {REFERENCE_OBJECTS.map((r) => (
+              <button
+                key={r.label}
+                className="chip"
+                aria-pressed={cur.label === r.label}
+                onClick={() => update(active, { label: r.label, inches: r.inches })}
+              >
+                {r.label} <span>{r.inches}"</span>
+              </button>
+            ))}
+          </div>
+          <label className="field">
+            <span>Height in inches (type your own if it's something else)</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0.5}
+              step={0.25}
+              value={cur.inches > 0 ? cur.inches : ''}
+              placeholder="e.g. 14"
+              onChange={(e) => {
+                const n = parseFloat(e.target.value);
+                const preset = REFERENCE_OBJECTS.find((r) => r.label === cur.label);
+                update(active, { inches: n > 0 ? n : 0, label: preset && preset.inches === n ? cur.label : 'My measurement' });
+              }}
+            />
+          </label>
+          <p className="note small">Drag the dots on the photo to line up the ends exactly.</p>
+          <div className="row between">
+            <button className="link" onClick={() => remove(active)}>
+              Delete this line
             </button>
-          </li>
-        ))}
-      </ul>
-      {calibrations.length === 1 && (
-        <p className="note">Optional: draw a second line on something closer or farther away. Pieces will then resize as you move them toward or away from the camera.</p>
+            <button className="btn small" disabled={!(cur.inches > 0)} onClick={() => onSelect(null)}>
+              Done
+            </button>
+          </div>
+        </div>
       )}
-      {calibrations.length >= 2 && <p className="note">Two lines is the maximum. Remove one to redraw it.</p>}
 
-      <button className="btn primary" disabled={calibrations.length === 0} onClick={onDone}>
-        Next: place the art
+      {calibrations.length > 0 && (
+        <ul className="cal-list">
+          {calibrations.map((c, i) => (
+            <li key={i} className={i === active ? 'on' : ''}>
+              <button className="cal-row" onClick={() => onSelect(i)}>
+                Line {i + 1}: {c.inches > 0 ? `${c.label ?? 'My measurement'}, ${c.inches}"` : 'needs a height'}
+              </button>
+              <button className="link" onClick={() => remove(i)} aria-label={`Delete line ${i + 1}`}>
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {ready && calibrations.length === 1 && active == null && (
+        <p className="note">
+          Optional: draw a second line on something closer or farther away. Pieces then resize as you move them toward or away from the camera.
+        </p>
+      )}
+      {warn && <p className="error">{warn}</p>}
+      {unlabeled >= 0 && active !== unlabeled && <p className="error">Line {unlabeled + 1} needs a height. Tap it to add one.</p>}
+
+      <button className="btn primary" disabled={!ready} onClick={onDone}>
+        Next: choose pieces
       </button>
     </div>
   );

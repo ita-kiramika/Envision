@@ -1,46 +1,58 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Calibration, Placed, Product, RoomPhoto } from './lib/types';
 import { Stage } from './components/Stage';
 import { Uploader } from './components/Uploader';
-import { TouchUp } from './components/TouchUp';
+import { TouchUp, type Area } from './components/TouchUp';
 import { CalibratePanel } from './components/CalibratePanel';
 import { ProductTray } from './components/ProductTray';
 import { ConsultForm } from './components/ConsultForm';
-import { downloadBlob, loadImage, renderArrangement } from './lib/exportImage';
+import { ProductDetails } from './components/ProductDetails';
+import { SavedRooms } from './components/SavedRooms';
+import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
-import { REFERENCE_OBJECTS } from './lib/scale';
+import { labeled } from './lib/scale';
+import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'place';
 const STEPS: { id: Step; label: string }[] = [
   { id: 'photo', label: 'Photo' },
-  { id: 'touchup', label: 'Touch up' },
-  { id: 'scale', label: 'Scale' },
+  { id: 'touchup', label: 'Tidy up' },
+  { id: 'scale', label: 'Measure' },
   { id: 'place', label: 'Choose pieces' },
 ];
 const uid = () => Math.random().toString(36).slice(2, 10);
+const roomName = () => `My room, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+const LOGO_FALLBACK = 'https://static.wixstatic.com/media/bbfa42_64b63bde59744a53b78af9cc38e30f54~mv2.png/v1/fit/w_192,h_192,q_90/logo.png';
+
+function parsePrice(s?: string) {
+  const n = s ? parseFloat(s.replace(/[^0-9.]/g, '')) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
 
 export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [aspects, setAspects] = useState<Record<string, number>>({});
   const [step, setStep] = useState<Step>('photo');
-  // photo history: [original, after edit 1, ...]; last is current
   const [history, setHistory] = useState<RoomPhoto[]>([]);
   const room = history[history.length - 1] ?? null;
-  const [editRequests, setEditRequests] = useState('');
   const [cals, setCals] = useState<Calibration[]>([]);
-  const [pendingInches, setPendingInches] = useState(REFERENCE_OBJECTS[0].inches);
+  const [activeCal, setActiveCal] = useState<number | null>(null);
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [consultOpen, setConsultOpen] = useState(false);
+  const [details, setDetails] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const name = useRef(roomName());
 
   useEffect(() => {
     fetchProducts()
       .then(async (list) => {
         const wanted = initialProductIds();
-        // Preselected pieces from a product page go first; the rest of the catalog stays browsable.
         setProducts([...list.filter((p) => wanted.includes(p.id)), ...list.filter((p) => !wanted.includes(p.id))]);
         const a: Record<string, number> = {};
         await Promise.all(
@@ -58,8 +70,26 @@ export default function App() {
       .catch(() => setLoadErr('We could not load the pieces. Please refresh the page.'));
   }, []);
 
+  // Autosave the room on this device as the customer works.
+  useEffect(() => {
+    if (!room || !roomId || !roomsSupported()) return;
+    setSaved('saving');
+    const t = setTimeout(() => {
+      saveRoom({ id: roomId, name: name.current, room, cals, placed })
+        .then(() => setSaved('saved'))
+        .catch(() => setSaved('idle'));
+    }, 700);
+    return () => clearTimeout(t);
+  }, [room, roomId, cals, placed]);
+
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const placedProducts = useMemo(() => [...new Set(placed.map((p) => p.productId))].map((id) => byId.get(id)!).filter(Boolean), [placed, byId]);
+  const placedProducts = useMemo(
+    () => [...new Set(placed.map((p) => p.productId))].map((id) => byId.get(id)!).filter(Boolean),
+    [placed, byId],
+  );
+  const total = placedProducts.every((p) => parsePrice(p.price) != null)
+    ? placedProducts.reduce((s, p) => s + (parsePrice(p.price) ?? 0) * placed.filter((x) => x.productId === p.id).length, 0)
+    : null;
 
   const addPiece = (productId: string) => {
     if (!room) return;
@@ -72,67 +102,119 @@ export default function App() {
     setSelected(p.uid);
   };
 
-  const arrangementBlob = async () => (room ? renderArrangement(room, placed, byId, cals) : null);
+  const arrangementBlob = async () => (room ? renderArrangement(room, placed, byId, labeled(cals)) : null);
 
-  const save = async () => {
+  const savePicture = async () => {
     setSaving(true);
     try {
       const b = await arrangementBlob();
-      if (b) downloadBlob(b, 'kiramika-in-my-space.jpg');
+      if (b) await saveOrShare(b, 'kiramika-in-my-space.jpg');
     } finally {
       setSaving(false);
     }
   };
 
-  const startOver = () => {
+  const reset = () => {
     history.forEach((r) => URL.revokeObjectURL(r.src));
     setHistory([]);
     setCals([]);
+    setActiveCal(null);
     setPlaced([]);
     setSelected(null);
-    setEditRequests('');
-    setStep('photo');
+    setAreas([]);
+    setRoomId(null);
+    setSaved('idle');
+  };
+
+  const openSaved = async (id: string) => {
+    const r = await getRoom(id);
+    if (!r) return;
+    reset();
+    name.current = r.name;
+    setHistory([{ src: URL.createObjectURL(r.photo), width: r.width, height: r.height }]);
+    setCals(r.cals);
+    setPlaced(r.placed);
+    setRoomId(r.id);
+    setStep(labeled(r.cals).length ? 'place' : r.cals.length ? 'scale' : 'touchup');
   };
 
   const stepIdx = STEPS.findIndex((s) => s.id === step);
+  const detailProduct = details ? byId.get(details) : undefined;
 
   return (
     <div className="app">
       <header className="top">
-        <div className="mark">KIRAMIKA</div>
-        <h1>See it in your space</h1>
-        <p>Add a photo of your shelf or table, tidy it up, and place our pieces at their true size. Want help deciding? Book a live consult.</p>
-        <ol className="steps" aria-label="Progress">
-          {STEPS.map((s, i) => (
-            <li key={s.id} className={i === stepIdx ? 'on' : i < stepIdx ? 'done' : ''} aria-current={i === stepIdx ? 'step' : undefined}>
-              <button disabled={!room || i > stepIdx || (s.id === 'place' && !cals.length)} onClick={() => setStep(s.id)}>
-                {i + 1}. {s.label}
-              </button>
-            </li>
-          ))}
-        </ol>
+        <a className="brand" href="https://www.kiramika.com" aria-label="Kiramika home">
+          <img
+            src="brand/kiramika-leaf.png"
+            alt=""
+            width={44}
+            height={44}
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (img.src !== LOGO_FALLBACK) img.src = LOGO_FALLBACK;
+            }}
+          />
+          <span>KIRAMIKA</span>
+        </a>
+        <nav className="top-links">
+          <a href="https://www.kiramika.com/shop">Shop</a>
+          <a href="https://www.kiramika.com/about">About</a>
+        </nav>
       </header>
+
+      <div className="intro">
+        <h1>See it in your space</h1>
+        <p>Add a photo of your wall, shelf or table, then place our pieces at their true size. Want a second opinion? Book a live consult.</p>
+        {room && (
+          <ol className="steps" aria-label="Progress">
+            {STEPS.map((s, i) => (
+              <li key={s.id} className={i === stepIdx ? 'on' : i < stepIdx ? 'done' : ''} aria-current={i === stepIdx ? 'step' : undefined}>
+                <button
+                  disabled={i > stepIdx && !(s.id === 'place' && labeled(cals).length) && !(s.id === 'scale' && room)}
+                  onClick={() => (s.id === 'photo' ? (reset(), setStep('photo')) : setStep(s.id))}
+                >
+                  {i + 1}. {s.label}
+                </button>
+              </li>
+            ))}
+            <li className="save-state" aria-live="polite">
+              {saved === 'saved' ? 'Saved on this device' : saved === 'saving' ? 'Saving…' : ''}
+            </li>
+          </ol>
+        )}
+      </div>
       {loadErr && <p className="error">{loadErr}</p>}
 
       {step === 'photo' || !room ? (
-        <Uploader
-          onPhoto={(r) => {
-            setHistory([r]);
-            setStep('touchup');
-          }}
-        />
+        <>
+          <Uploader
+            onPhoto={(r) => {
+              reset();
+              name.current = roomName();
+              setHistory([r]);
+              setRoomId(uid());
+              setStep('touchup');
+            }}
+          />
+          <SavedRooms onOpen={openSaved} />
+        </>
       ) : step === 'touchup' ? (
         <TouchUp
           room={room}
           canUndo={history.length > 1}
           onChange={(r) => {
             setHistory((h) => [...h, r]);
-            setCals([]); // edited photo may differ in size; re-measure
+            // same size photo, so measurements and placements still line up
+            if (r.width !== room.width || r.height !== room.height) {
+              setCals([]);
+              setPlaced([]);
+            }
           }}
           onUndo={() => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h))}
-          editRequests={editRequests}
-          setEditRequests={setEditRequests}
-          onDone={() => setStep('scale')}
+          onDone={() => setStep(labeled(cals).length ? 'place' : 'scale')}
+          areas={areas}
+          setAreas={setAreas}
         />
       ) : (
         <main className="wrap">
@@ -140,9 +222,10 @@ export default function App() {
             <Stage
               room={room}
               mode={step === 'scale' ? 'calibrate' : 'arrange'}
-              calibrations={cals}
-              pendingInches={pendingInches}
-              onAddCalibration={(c) => setCals((l) => [...l, c])}
+              calibrations={step === 'scale' ? cals : labeled(cals)}
+              activeCal={activeCal}
+              onSelectCal={setActiveCal}
+              onCalibrationsChange={setCals}
               placed={placed}
               products={byId}
               aspects={aspects}
@@ -152,11 +235,13 @@ export default function App() {
             />
             <div className="hint">
               {step === 'scale'
-                ? cals.length < 2
-                  ? 'Drag from the top of your object to its bottom.'
-                  : 'Scale set. Continue to choose pieces.'
+                ? cals.length === 0
+                  ? 'Drag from the top of something to its bottom.'
+                  : activeCal != null && !(cals[activeCal]?.inches > 0)
+                    ? 'Now tell us what you measured.'
+                    : 'Drag a dot to adjust a line.'
                 : placed.length
-                  ? 'Drag a piece to move it. Lower in the photo usually means closer.'
+                  ? 'Drag to move. Tap a piece to see its details.'
                   : 'Add a piece from the list.'}
             </div>
           </section>
@@ -165,10 +250,14 @@ export default function App() {
             {step === 'scale' ? (
               <CalibratePanel
                 calibrations={cals}
-                pendingInches={pendingInches}
-                setPendingInches={setPendingInches}
-                onRemove={(i) => setCals((l) => l.filter((_, j) => j !== i))}
-                onDone={() => setStep('place')}
+                active={activeCal}
+                onSelect={setActiveCal}
+                onChange={setCals}
+                onDone={() => {
+                  setCals((l) => labeled(l));
+                  setActiveCal(null);
+                  setStep('place');
+                }}
               />
             ) : (
               <>
@@ -182,25 +271,58 @@ export default function App() {
                     setSelected(null);
                   }}
                   onNudge={(id, n) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, nudge: n } : p)))}
+                  onDetails={setDetails}
                 />
+
+                {placedProducts.length > 0 && (
+                  <div className="card shop">
+                    <h2>Shop these pieces</h2>
+                    <ul>
+                      {placedProducts.map((p) => (
+                        <li key={p.id}>
+                          <button className="link tight left" onClick={() => setDetails(p.id)}>
+                            {p.name}
+                          </button>
+                          <span className="price">{p.price ?? ''}</span>
+                          <a className="btn small primary" href={p.url} target="_blank" rel="noopener">
+                            Shop
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                    {total != null && placedProducts.length > 1 && (
+                      <p className="total">
+                        Together: <b>${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div className="card">
-                  <h2>Like what you see?</h2>
+                  <h2>Keep this look</h2>
                   <div className="row wrapgap">
-                    <button className="btn primary" onClick={() => setConsultOpen(true)}>
-                      Request a live consult
-                    </button>
-                    <button className="btn" disabled={!placed.length || saving} onClick={save}>
+                    <button className="btn primary" disabled={!placed.length || saving} onClick={savePicture}>
                       {saving ? 'Saving…' : 'Save picture'}
                     </button>
+                    <button className="btn" onClick={() => setConsultOpen(true)}>
+                      Request a live consult
+                    </button>
                   </div>
-                  <div className="row wrapgap" style={{ marginTop: 8 }}>
+                  <p className="note small">Your room is saved on this device, so you can come back to it later.</p>
+                  <div className="row wrapgap">
                     <button className="link" onClick={() => setStep('touchup')}>
-                      Edit photo
+                      Tidy up photo
                     </button>
                     <button className="link" onClick={() => setStep('scale')}>
                       Redo measurement
                     </button>
-                    <button className="link" onClick={startOver}>
+                    <button
+                      className="link"
+                      onClick={() => {
+                        reset();
+                        setStep('photo');
+                      }}
+                    >
                       New photo
                     </button>
                   </div>
@@ -212,7 +334,21 @@ export default function App() {
       )}
 
       {consultOpen && (
-        <ConsultForm pieces={placedProducts} editRequests={editRequests} getImage={arrangementBlob} onClose={() => setConsultOpen(false)} />
+        <ConsultForm pieces={placedProducts} editRequests={areas.map((a, i) => `Area ${i + 1}: ${a.note.trim() || 'Remove it'}`).join('\n')} getImage={arrangementBlob} onClose={() => setConsultOpen(false)} />
+      )}
+      {detailProduct && (
+        <ProductDetails
+          product={detailProduct}
+          onClose={() => setDetails(null)}
+          onAdd={
+            room && step === 'place'
+              ? () => {
+                  addPiece(detailProduct.id);
+                  setDetails(null);
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );

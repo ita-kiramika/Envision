@@ -101,3 +101,13 @@ export function artistFrom(breadcrumbs: string[], name: string): string | null {
   const m = name.match(/\bby\s+(.+)$/i);
   return m ? m[1].trim() : null;
 }
+
+/** Short, readable description for the details panel: the story before the spec lines, cut at a sentence. */
+export function excerpt(desc: string, max = 420): string {
+  const specAt = desc.search(/\b(Dimensions?|Materials?|Function|Care|Logistics|Weight|Availability|Edition|Framing|Lead time|Fulfillment)\b\s*(\([^)]*\))?\s*:/i);
+  let s = (specAt > 40 ? desc.slice(0, specAt) : desc).trim();
+  if (s.length <= max) return s;
+  s = s.slice(0, max);
+  const end = Math.max(s.lastIndexOf('. '), s.lastIndexOf('! '), s.lastIndexOf('? '));
+  return end > max * 0.5 ? s.slice(0, end + 1) : s.replace(/\s+\S*$/, '') + '…';
+}

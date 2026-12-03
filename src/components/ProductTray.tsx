@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Placed, Product } from '../lib/types';
+import { sizeLine } from './ProductDetails';
 
 interface Props {
   products: Product[];
@@ -8,9 +9,10 @@ interface Props {
   onAdd: (productId: string) => void;
   onRemove: (uid: string) => void;
   onNudge: (uid: string, pct: number) => void;
+  onDetails: (productId: string) => void;
 }
 
-export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge }: Props) {
+export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails }: Props) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const sel = placed.find((p) => p.uid === selected);
@@ -23,7 +25,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
 
   return (
     <div className="card">
-      <h2>Step 4: Choose pieces</h2>
+      <h2>Choose pieces</h2>
       {products.length > 4 && (
         <label className="field">
           <span>Search pieces or artists</span>
@@ -39,7 +41,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
           ))}
         </div>
       )}
-      {shown.length === 0 && <p className="note">No pieces match.</p>}
+      {products.length === 0 ? <p className="note">Loading pieces…</p> : shown.length === 0 && <p className="note">No pieces match.</p>}
       <ul className="tray scroll-list">
         {shown.map((p) => {
           const count = placed.filter((x) => x.productId === p.id).length;
@@ -51,9 +53,9 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
                 <small>
                   {p.artist} · {p.heightIn}" {p.kind === 'wall' ? 'high' : 'tall'}{p.price ? ` · ${p.price}` : ''}
                 </small>
-                <a href={p.url} target="_top" rel="noopener">
-                  View piece
-                </a>
+                <button className="link tight" onClick={() => onDetails(p.id)}>
+                  Details
+                </button>
               </div>
               <button className="btn small" onClick={() => onAdd(p.id)} aria-label={`Add ${p.name} to my photo`}>
                 {count ? 'Add another' : 'Add'}
@@ -65,8 +67,24 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
 
       {sel && selProduct && (
         <div className="selected">
-          <div className="row between">
-            <b>{selProduct.name}</b>
+          <div className="sel-head">
+            <img src={selProduct.cutout} alt="" />
+            <div>
+              <b>{selProduct.name}</b>
+              <small>
+                {selProduct.artist}
+                {selProduct.price ? ` · ${selProduct.price}` : ''}
+              </small>
+              <small>{sizeLine(selProduct)}</small>
+            </div>
+          </div>
+          <div className="row wrapgap">
+            <button className="btn small" onClick={() => onDetails(selProduct.id)}>
+              Details
+            </button>
+            <a className="btn small primary" href={selProduct.url} target="_blank" rel="noopener">
+              Shop
+            </a>
             <button className="link" onClick={() => onRemove(sel.uid)}>
               Remove from photo
             </button>
@@ -78,7 +96,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
             </span>
             <input type="range" min={-15} max={15} step={1} value={sel.nudge} onChange={(e) => onNudge(sel.uid, +e.target.value)} />
           </label>
-          <p className="note">0% is the listed size at your measured scale.</p>
+          <p className="note small">0% is the listed size at your measured scale.</p>
         </div>
       )}
     </div>

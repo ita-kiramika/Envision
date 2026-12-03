@@ -12,6 +12,10 @@ export interface Product {
   url: string;
   /** 'object' stands on a surface (anchored at its base); 'wall' hangs (anchored at its centre). */
   kind?: 'object' | 'wall';
+  /** Size line as written on the listing, e.g. "12 x 8 in". */
+  sizeText?: string;
+  /** Short plain-text description from the listing. */
+  description?: string;
 }
 
 /** A measurement the customer drew on their photo: a vertical span of known real height. */
@@ -19,7 +23,10 @@ export interface Calibration {
   /** Image-pixel coords of the two ends of the line. y2 is the lower end (closest to the surface). */
   x1: number; y1: number;
   x2: number; y2: number;
+  /** Real height in inches. 0 means the customer hasn't told us yet; such lines are ignored. */
   inches: number;
+  /** What they measured, e.g. "Light switch cover". */
+  label?: string;
 }
 
 export interface Placed {

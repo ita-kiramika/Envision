@@ -18,6 +18,10 @@ jobs:
         with: { node-version: 20, cache: npm }
       - run: npm ci
       - run: npm test
+      - name: Fetch the Kiramika logo
+        run: |
+          mkdir -p public/brand
+          curl -fsSL "https://static.wixstatic.com/media/bbfa42_64b63bde59744a53b78af9cc38e30f54~mv2.png/v1/fit/w_256,h_256,q_90/logo.png" -o public/brand/kiramika-leaf.png || echo "logo fetch failed; the app falls back to the online copy"
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }

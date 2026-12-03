@@ -57,3 +57,16 @@ describe('names', () => {
     expect(artistFrom(['All Products', 'Filter by Artist', 'Michael Golden'], 'Peach Ranunculus by Michael Golden')).toBe('Michael Golden'));
   it('strips "by artist" from the name', () => expect(cleanName('Peach Ranunculus by Michael Golden', 'Michael Golden')).toBe('Peach Ranunculus'));
 });
+
+import { excerpt } from '../../supabase/functions/sync-catalog/parse';
+describe('excerpt', () => {
+  it('stops before the spec lines', () => {
+    expect(excerpt('A glazed vessel made in Brooklyn with care. Dimensions: 12 x 8 in. Care: hand wash')).toBe('A glazed vessel made in Brooklyn with care.');
+  });
+  it('cuts long text at a sentence', () => {
+    const long = 'One sentence here. '.repeat(40);
+    const e = excerpt(long, 100);
+    expect(e.length).toBeLessThanOrEqual(100);
+    expect(e.endsWith('.')).toBe(true);
+  });
+});

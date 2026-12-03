@@ -1,7 +1,11 @@
 """
 Kiramika Envision photo tool (runs on a Hugging Face Space).
 
+POST /api/edit           photo + one mask per circled area + a note for each -> edited photo (JPEG).
+                         "Remove it" (or no note) erases with LaMa, free. Other notes use a
+                         generative model (generative.py), which is off unless FAL_KEY is set.
 POST /api/remove         photo + brushed mask -> photo with those things erased (JPEG)
+POST /api/cutout         {"image_url": store photo} -> transparent WEBP cutout (used by the catalog sync)
 POST /api/enhance        photo -> cleaned-up photo (JPEG). The web app brightens in the
                          browser; this server version is kept for future use.
 GET  /api/health
@@ -11,18 +15,21 @@ Run: uvicorn app.main:app --reload --port 7860
 """
 from __future__ import annotations
 
+import json
 import os
 import time
 from collections import defaultdict, deque
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.concurrency import run_in_threadpool
 
-from . import imaging
+from pydantic import BaseModel
+
+from . import cutout, generative, imaging
 
 MAX_UPLOAD = 15 * 1024 * 1024
 MAX_SIDE = 2400
@@ -72,7 +79,7 @@ def _fit(rgb: np.ndarray) -> np.ndarray:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True}
+    return {"ok": True, "writtenChanges": generative.available()}
 
 
 @app.post("/api/enhance")
@@ -92,3 +99,70 @@ async def remove(request: Request, photo: UploadFile = File(...), mask: UploadFi
     if (m > 0).sum() == 0:
         raise HTTPException(400, "Brush over what you'd like removed first.")
     return _jpeg(await run_in_threadpool(imaging.remove_objects, rgb, m))
+
+
+def _gray_mask(m: np.ndarray, shape) -> np.ndarray:
+    if m.ndim == 3:
+        m = m[..., 3] if m.shape[2] == 4 else cv2.cvtColor(m, cv2.COLOR_BGR2GRAY)
+    m = ((m > 0) * 255).astype(np.uint8)
+    if m.shape[:2] != shape[:2]:
+        m = cv2.resize(m, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST)
+    return m
+
+
+@app.post("/api/edit")
+async def edit(request: Request, photo: UploadFile = File(...), masks: list[UploadFile] = File(...), notes: str = Form("[]")):
+    _limit(request, per_minute=6)
+    try:
+        note_list = [str(n)[:300] for n in json.loads(notes)]
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Bad notes.")
+    if not masks or len(masks) > 8:
+        raise HTTPException(400, "Circle between 1 and 8 areas.")
+    rgb = _fit(cv2.cvtColor(await _read_image(photo), cv2.COLOR_BGR2RGB))
+    regions = []
+    for i, f in enumerate(masks):
+        m = _gray_mask(await _read_image(f, cv2.IMREAD_UNCHANGED), rgb.shape)
+        if m.any():
+            regions.append((m, note_list[i] if i < len(note_list) else ""))
+    if not regions:
+        raise HTTPException(400, "Circle what you'd like changed first.")
+    if any(not generative.is_removal(n) for _, n in regions) and not generative.available():
+        raise HTTPException(
+            501, "We can remove things right now. Other changes are coming soon; add them to a consult request and we'll help."
+        )
+
+    def run():
+        out = rgb
+        removal = np.zeros(rgb.shape[:2], np.uint8)
+        for m, n in regions:
+            if generative.is_removal(n):
+                removal |= m
+        if removal.any():
+            out = imaging.remove_objects(out, removal)
+        for m, n in regions:
+            if not generative.is_removal(n):
+                out = generative.edit_region(out, m, n)
+        return out
+
+    try:
+        return _jpeg(await run_in_threadpool(run))
+    except generative.QuotaError:
+        raise HTTPException(429, "We've hit today's limit for custom changes. Removing things still works.")
+    except Exception:
+        raise HTTPException(502, "That change didn't work. Try describing it differently, or try again.")
+
+
+class CutoutIn(BaseModel):
+    image_url: str
+
+
+@app.post("/api/cutout")
+async def make_cutout(request: Request, body: CutoutIn):
+    _limit(request, per_minute=30)
+    try:
+        raw = await run_in_threadpool(cutout.fetch_store_image, body.image_url)
+        webp = await run_in_threadpool(cutout.make_cutout, raw)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return Response(webp, media_type="image/webp")

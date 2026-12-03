@@ -12,7 +12,7 @@
 // Store adapter: fetchStoreProducts() is the only Wix-specific part. Swap it when the store moves.
 // Auth: header x-sync-secret must match private.app_settings('sync_secret').
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { artistFrom, cleanName, extractDimsText, guessKind, parseDims } from "./parse.ts";
+import { artistFrom, cleanName, extractDimsText, guessKind, parseDims, excerpt } from "./parse.ts";
 
 interface StoreProduct {
   sourceId: string;
@@ -96,6 +96,7 @@ async function syncCatalog(db: SupabaseClient) {
       kind,
       kind_status: (old?.kind_status as string) ?? "guess",
       dims_text: dimsText,
+      description: excerpt(p.description) || null,
       height_in: keepDims ? old!.height_in : dims.heightIn,
       width_in: keepDims ? old!.width_in : dims.widthIn,
       dims_status: keepDims ? "confirmed" : dims.status,

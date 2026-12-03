@@ -37,6 +37,22 @@ async function asRoom(res: Response): Promise<RoomPhoto> {
   return room;
 }
 
+/** Each circled area with what the customer wants done there. Empty note or "Remove it" = erase. */
+export async function editAreas(room: RoomPhoto, masks: Blob[], notes: string[]): Promise<RoomPhoto> {
+  if (!AI_URL) throw new Error('Photo changes are not available right now.');
+  const fd = new FormData();
+  fd.append('photo', await photoBlob(room), 'room.jpg');
+  masks.forEach((m, i) => fd.append('masks', m, `mask${i}.png`));
+  fd.append('notes', JSON.stringify(notes));
+  let res: Response;
+  try {
+    res = await fetch(`${AI_URL}/api/edit`, { method: 'POST', body: fd });
+  } catch {
+    throw new Error('Our photo tool is waking up. Please try again in a minute.');
+  }
+  return asRoom(res);
+}
+
 export async function removeMarked(room: RoomPhoto, mask: Blob): Promise<RoomPhoto> {
   if (!AI_URL) throw new Error('Removing objects is not available right now.');
   const fd = new FormData();
@@ -62,6 +78,8 @@ interface ProductRow {
   cutout_url: string;
   product_url: string;
   kind: 'object' | 'wall';
+  dims_text: string | null;
+  description: string | null;
 }
 
 /** Catalog from Supabase, falling back to the bundled list. */
@@ -69,7 +87,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,product_url,kind')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,product_url,kind,dims_text,description')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -83,6 +101,8 @@ export async function fetchProducts(): Promise<Product[]> {
         cutout: r.cutout_url,
         url: r.product_url,
         kind: r.kind,
+        sizeText: r.dims_text ?? undefined,
+        description: r.description ?? undefined,
       }));
     }
   }

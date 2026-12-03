@@ -40,7 +40,7 @@ export function Uploader({ onPhoto }: { onPhoto: (r: RoomPhoto) => void }) {
         take(e.dataTransfer.files?.[0]);
       }}
     >
-      <h2>Step 1: Add a photo of your space</h2>
+      <h2>Add a photo of your space</h2>
       <p className="note">Stand back a few feet and shoot straight on, with the shelf or table fully in frame.</p>
 
       <div className="row wrapgap center">

@@ -7,6 +7,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 ADD --chown=user https://github.com/enesmsahin/simple-lama-inpainting/releases/download/v0.1.0/big-lama.pt /home/user/models/big-lama.pt
 ENV LAMA_MODEL_PATH=/home/user/models/big-lama.pt
+# background-removal model for product cutouts, fetched at build so the first request is fast
+ENV U2NET_HOME=/home/user/.u2net
+ADD --chown=user https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx /home/user/.u2net/isnet-general-use.onnx
 COPY --chown=user app ./app
 USER user
 EXPOSE 7860

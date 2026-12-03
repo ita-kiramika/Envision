@@ -43,12 +43,14 @@ export function pieceHeightPx(heightIn: number, y: number, cals: Calibration[], 
 
 /** Things people commonly have in a room photo, with standard heights in inches. */
 export const REFERENCE_OBJECTS: { label: string; inches: number }[] = [
-  { label: 'Light switch cover (standard)', inches: 4.5 },
-  { label: 'Outlet cover (standard)', inches: 4.5 },
-  { label: 'Interior door (height)', inches: 80 },
+  { label: 'Light switch cover', inches: 4.5 },
+  { label: 'Outlet cover', inches: 4.5 },
+  { label: 'Door (floor to top)', inches: 80 },
   { label: 'Kitchen counter (floor to top)', inches: 36 },
   { label: 'Dining table (floor to top)', inches: 30 },
   { label: 'Letter paper (long side)', inches: 11 },
   { label: 'Wine bottle', inches: 12 },
-  { label: 'Something else (enter height)', inches: 0 },
 ];
+
+/** Lines the customer has told us the size of. */
+export const labeled = (cals: Calibration[]) => cals.filter((c) => c.inches > 0);
