@@ -1,0 +1,103 @@
+// Reads a piece's size and type from a store listing.
+// Shared by the sync function (Deno) and the web app tests (Vitest). No imports.
+
+export type Kind = 'object' | 'wall';
+export type DimsStatus = 'labeled' | 'guess' | 'missing';
+
+export interface ParsedDims {
+  heightIn: number | null;
+  widthIn: number | null;
+  status: DimsStatus;
+}
+
+/** Pulls the "Dimensions: ..." text out of a plain-text description. */
+export function extractDimsText(description: string): string | null {
+  const d = description.replace(/\s+/g, ' ');
+  const m = d.match(
+    /Dimensions?\s*(?:\((?:in|inches)\.?\))?\s*:\s*(.{1,220}?)(?=\s(?:Function|Care|Logistics|Weight|Availability|Edition|Framing|Materials?|Finish|Technique|Lead time|Fulfillment|Note)\b\s*:?|$)/i,
+  );
+  return m ? m[1].trim() : null;
+}
+
+/** "5-1/2" -> 5.5, "8 1/4" -> 8.25, "3/4" -> 0.75, "11.5" -> 11.5 */
+function num(s: string): number {
+  const t = s.trim();
+  let m = t.match(/^(\d+(?:\.\d+)?)[\s-]+(\d+)\/(\d+)$/);
+  if (m) return +m[1] + +m[2] / +m[3];
+  m = t.match(/^(\d+)\/(\d+)$/);
+  if (m) return +m[1] / +m[2];
+  return parseFloat(t);
+}
+
+const N = String.raw`\d+(?:\.\d+)?(?:[\s-]+\d+\/\d+)?|\d+\/\d+`;
+const SEP = String.raw`\s*(?:"|in\.?|”)?\s*(?:\([a-z]\))?\s*[a-z]{0,4}\s*[x×X*]\s*`;
+
+function firstGroup(text: string): number[] | null {
+  const re = new RegExp(`(${N})${SEP}(${N})(?:${SEP}(${N}))?`, 'i');
+  const m = text.match(re);
+  if (!m) return null;
+  return [m[1], m[2], m[3]].filter(Boolean).map(num);
+}
+
+export function parseDims(dimsText: string | null | undefined, kind: Kind): ParsedDims {
+  if (!dimsText) return { heightIn: null, widthIn: null, status: 'missing' };
+  let t = dimsText.replace(/[“”″]/g, '"').replace(/×/g, 'x').replace(/\s+/g, ' ');
+
+  // Framed size wins for wall art ("11 x 17 framed", "Framed: 16.5X12.5").
+  if (kind === 'wall') {
+    const after = t.match(new RegExp(`framed\\s*:?\\s*((?:${N})\\s*"?\\s*x\\s*(?:${N}))`, 'i'));
+    const before = t.match(new RegExp(`((?:${N})\\s*"?\\s*x\\s*(?:${N}))\\s*"?\\s*\\(?framed`, 'i'));
+    const pick = after?.[1] ?? before?.[1];
+    if (pick) t = pick;
+  }
+
+  // Labeled height: 11" Ht, 11h, 12(h), 11.5"h, Height 9
+  const hm =
+    t.match(new RegExp(`(${N})\\s*"?\\s*\\(?\\s*(?:ht|h|height|high|tall)\\b`, 'i')) ??
+    t.match(new RegExp(`(?:height|ht)\\s*:?\\s*(${N})`, 'i'));
+  if (hm) {
+    const wm =
+      t.match(new RegExp(`(${N})\\s*"?\\s*\\(?\\s*(?:w|wide|width|dia|diameter)\\b`, 'i')) ??
+      t.match(new RegExp(`(?:width|dia(?:meter)?)\\s*:?\\s*(${N})`, 'i'));
+    return { heightIn: num(hm[1]), widthIn: wm ? num(wm[1]) : null, status: 'labeled' };
+  }
+
+  // Header that names the order: "10 x 4 x 6 in. (H x W x D)"
+  const g = firstGroup(t);
+  if (g && /\(\s*H\s*x\s*W/i.test(t)) return { heightIn: g[0], widthIn: g[1] ?? null, status: 'labeled' };
+
+  // Unlabeled "A x B (x C)": most listings put height first. A guess to confirm.
+  if (g && g[0] > 0) return { heightIn: g[0], widthIn: g[1] ?? null, status: 'guess' };
+
+  return { heightIn: null, widthIn: null, status: 'missing' };
+}
+
+const OBJECT_WORDS =
+  /\b(vase|vases|bowl|planter|lamp|cups?|menorah|jars?|bottle|flask|moonflask|tea ?set|teaset|sake|pitcher|platter|sculpture|vessel|mugs?|egg\d*|pot|peapod|kiddush|mezze)\b/i;
+const WALL_WORDS =
+  /\b(print|painting|drawing|photograph|photography|photogravure|canvas|framed|ketubah|wall art|wall-hung|wall hanging|collage|etching|giclee|linocut|watercolou?r|acrylic|oil on|gouache|mixed media|archival|inkjet|mezuzah|relief|hangs?|hanging)\b/i;
+
+/** Object (stands on a surface) or wall piece (hangs). A guess to confirm. */
+export function guessKind(name: string, description: string): Kind {
+  if (OBJECT_WORDS.test(name)) return 'object';
+  if (WALL_WORDS.test(name)) return 'wall';
+  if (WALL_WORDS.test(description)) return 'wall';
+  return 'object';
+}
+
+/** "Peach Ranunculus by Michael Golden" -> "Peach Ranunculus" */
+export function cleanName(name: string, artist: string | null): string {
+  const n = name.replace(/\s+/g, ' ').trim();
+  if (artist) {
+    const re = new RegExp(`\\s+by\\s+${artist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i');
+    if (re.test(n)) return n.replace(re, '');
+  }
+  return n.replace(/\s+by\s+[^,]+$/i, '').trim() || n;
+}
+
+export function artistFrom(breadcrumbs: string[], name: string): string | null {
+  const i = breadcrumbs.findIndex((b) => /filter by artist/i.test(b));
+  if (i >= 0 && breadcrumbs[i + 1]) return breadcrumbs[i + 1];
+  const m = name.match(/\bby\s+(.+)$/i);
+  return m ? m[1].trim() : null;
+}

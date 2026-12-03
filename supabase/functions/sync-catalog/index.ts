@@ -1,0 +1,172 @@
+// Keeps the planner's catalog equal to what's for sale on the store.
+//
+// Runs hourly (pg_cron) and on demand. Two jobs:
+//   1. catalog: read every product from the store (Wix today), update name/artist/price/link/photo
+//      and availability, read sizes from the description. Pieces that sold out, were hidden or
+//      were deleted are marked unavailable, never deleted. Sizes and types Kiramika has
+//      confirmed are never overwritten.
+//   2. cutouts: make the transparent image each piece needs to be placed in a photo.
+//      Wall pieces use the store photo as is; objects go through the photo tool's
+//      background removal (AI_URL) when it is configured.
+//
+// Store adapter: fetchStoreProducts() is the only Wix-specific part. Swap it when the store moves.
+// Auth: header x-sync-secret must match private.app_settings('sync_secret').
+import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { artistFrom, cleanName, extractDimsText, guessKind, parseDims } from "./parse.ts";
+
+interface StoreProduct {
+  sourceId: string;
+  slug: string;
+  name: string;
+  artist: string | null;
+  price: string | null;
+  url: string;
+  imageUrl: string | null;
+  available: boolean;
+  description: string;
+}
+
+const WIX_SITE_ID = Deno.env.get("WIX_SITE_ID") ?? "c7b6fbff-5919-4f18-8196-e626ab9010df";
+
+async function fetchStoreProducts(): Promise<StoreProduct[]> {
+  const key = Deno.env.get("WIX_API_KEY");
+  if (!key) throw new Error("WIX_API_KEY is not set");
+  const out: StoreProduct[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 30; page++) {
+    const body = {
+      fields: ["URL", "CURRENCY", "PLAIN_DESCRIPTION", "BREADCRUMBS_INFO"],
+      query: cursor ? { cursorPaging: { limit: 100, cursor } } : { cursorPaging: { limit: 100 } },
+    };
+    const r = await fetch("https://www.wixapis.com/stores/v3/products/query", {
+      method: "POST",
+      headers: { Authorization: key, "wix-site-id": WIX_SITE_ID, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(`Wix ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    const data = await r.json();
+    for (const p of data.products ?? []) {
+      const crumbs = (p.breadcrumbsInfo?.breadcrumbs ?? []).map((b: { categoryName: string }) => b.categoryName);
+      const url: string = p.url?.url ?? "";
+      out.push({
+        sourceId: p.id,
+        slug: url.split("/").pop() || p.slug || p.id,
+        name: p.name,
+        artist: artistFrom(crumbs, p.name),
+        price: p.actualPriceRange?.minValue?.formattedAmount ?? null,
+        url,
+        imageUrl: p.media?.main?.image?.url ?? null,
+        available: p.visible === true && p.inventory?.availabilityStatus !== "OUT_OF_STOCK",
+        description: (p.plainDescription ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim(),
+      });
+    }
+    cursor = data.pagingMetadata?.cursors?.next;
+    if (!data.pagingMetadata?.hasNext || !cursor) break;
+  }
+  return out;
+}
+
+type Row = Record<string, unknown>;
+
+async function syncCatalog(db: SupabaseClient) {
+  const store = await fetchStoreProducts();
+  const { data: existing, error } = await db.from("products").select("*").eq("source", "wix");
+  if (error) throw error;
+  const bySource = new Map((existing ?? []).map((r: Row) => [r.source_id as string, r]));
+  const now = new Date().toISOString();
+
+  const rows = store.map((p, i) => {
+    const old = bySource.get(p.sourceId) as Row | undefined;
+    const kind = old?.kind_status === "confirmed" ? (old.kind as "object" | "wall") : guessKind(p.name, p.description);
+    const dimsText = extractDimsText(p.description);
+    const dims = parseDims(dimsText, kind);
+    const keepDims = old?.dims_status === "confirmed";
+    const photoChanged = old && old.cutout_image_source !== p.imageUrl && old.cutout_status !== "manual";
+    return {
+      id: (old?.id as string) ?? p.slug,
+      source: "wix",
+      source_id: p.sourceId,
+      name: cleanName(p.name, p.artist),
+      artist: p.artist ?? "",
+      price: p.price,
+      product_url: p.url,
+      image_url: p.imageUrl,
+      available: p.available,
+      active: (old?.active as boolean) ?? true,
+      kind,
+      kind_status: (old?.kind_status as string) ?? "guess",
+      dims_text: dimsText,
+      height_in: keepDims ? old!.height_in : dims.heightIn,
+      width_in: keepDims ? old!.width_in : dims.widthIn,
+      dims_status: keepDims ? "confirmed" : dims.status,
+      cutout_url: photoChanged ? null : (old?.cutout_url ?? null),
+      cutout_status: photoChanged || !old ? "pending" : old.cutout_status,
+      cutout_image_source: photoChanged || !old ? null : old.cutout_image_source,
+      sort: i,
+      synced_at: now,
+    };
+  });
+
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error: e } = await db.from("products").upsert(rows.slice(i, i + 200), { onConflict: "id" });
+    if (e) throw e;
+  }
+  const live = new Set(store.map((p) => p.sourceId));
+  const gone = (existing ?? []).filter((r: Row) => !live.has(r.source_id as string) && r.available).map((r: Row) => r.id);
+  if (gone.length) await db.from("products").update({ available: false, synced_at: now }).in("id", gone);
+  return { storeProducts: store.length, forSale: store.filter((p) => p.available).length, markedUnavailable: gone.length };
+}
+
+async function makeCutouts(db: SupabaseClient, limit: number) {
+  const aiUrl = Deno.env.get("AI_URL")?.replace(/\/$/, "");
+  const { data: todo } = await db.from("products").select("id,kind,image_url")
+    .eq("available", true).eq("active", true).in("cutout_status", ["pending"]).not("image_url", "is", null)
+    .limit(limit);
+  let made = 0, skipped = 0, failed = 0;
+  for (const p of todo ?? []) {
+    if (p.kind === "object" && !aiUrl) { skipped++; continue; }
+    try {
+      let bytes: Uint8Array, type: string, ext: string;
+      if (p.kind === "wall") {
+        const r = await fetch(`${p.image_url}/v1/fit/w_1600,h_1600,q_90/file.jpg`);
+        if (!r.ok) throw new Error(`image ${r.status}`);
+        bytes = new Uint8Array(await r.arrayBuffer()); type = "image/jpeg"; ext = "jpg";
+      } else {
+        const r = await fetch(`${aiUrl}/api/cutout`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image_url: `${p.image_url}/v1/fit/w_1800,h_1800,q_95/file.jpg` }),
+        });
+        if (!r.ok) throw new Error(`cutout ${r.status}`);
+        bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
+      }
+      const path = `${p.id}.${ext}`;
+      const up = await db.storage.from("product-cutouts").upload(path, bytes, { contentType: type, upsert: true });
+      if (up.error) throw up.error;
+      const url = db.storage.from("product-cutouts").getPublicUrl(path).data.publicUrl + `?v=${Date.now()}`;
+      await db.from("products").update({ cutout_url: url, cutout_status: "ready", cutout_image_source: p.image_url }).eq("id", p.id);
+      made++;
+    } catch (_e) {
+      await db.from("products").update({ cutout_status: "failed" }).eq("id", p.id);
+      failed++;
+    }
+  }
+  return { cutoutsMade: made, cutoutsFailed: failed, objectsWaitingForPhotoTool: skipped };
+}
+
+Deno.serve(async (req) => {
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: ok } = await db.rpc("check_sync_secret", { s: req.headers.get("x-sync-secret") ?? "" });
+  if (ok !== true) return new Response("unauthorized", { status: 401 });
+
+  const job = new URL(req.url).searchParams.get("job") ?? "all";
+  const limit = Math.min(60, Number(new URL(req.url).searchParams.get("limit") ?? 25));
+  const result: Record<string, unknown> = {};
+  try {
+    if (job === "all" || job === "catalog") Object.assign(result, await syncCatalog(db));
+    if (job === "all" || job === "cutouts") Object.assign(result, await makeCutouts(db, limit));
+    return Response.json({ ok: true, ...result });
+  } catch (e) {
+    return Response.json({ ok: false, error: String(e), ...result }, { status: 500 });
+  }
+});
