@@ -9,6 +9,8 @@ import { ProductTray } from './components/ProductTray';
 import { ConsultForm } from './components/ConsultForm';
 import { ProductDetails } from './components/ProductDetails';
 import { SavedRooms } from './components/SavedRooms';
+import { SampleRooms } from './components/SampleRooms';
+import { sampleToPhoto, ROOM_TYPES } from './lib/sampleRooms';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
@@ -283,6 +285,19 @@ export default function App() {
               setHistory([r]);
               setRoomId(uid());
               setStep('scale');
+            }}
+          />
+          <SampleRooms
+            onPick={async (s) => {
+              const r = await sampleToPhoto(s);
+              track('sample_room', null, { room: s.id });
+              reset();
+              const label = ROOM_TYPES.find((t) => t.id === s.type)?.label.toLowerCase() ?? 'room';
+              name.current = `Sample ${label}, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+              setHistory([r]);
+              setCals(s.cals);
+              setRoomId(uid());
+              setStep('place');
             }}
           />
           <SavedRooms onOpen={openSaved} />
