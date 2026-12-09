@@ -313,3 +313,21 @@ def test_print_hanging_in_a_room_is_cut_to_its_rectangle(monkeypatch):
     d = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_UNCHANGED)
     assert how == "rectangle"
     assert abs(d.shape[1] / d.shape[0] - 0.75) < 0.05
+
+
+def test_one_shape_far_from_the_listing_shape_is_not_used(monkeypatch):
+    """A square white panel on a white wall with tall blue shapes painted on it: background removal
+    finds one tall shape, which is far from the square listing, so the photo is used whole."""
+    from app import cutout
+
+    img = np.full((800, 800, 3), (235, 235, 235), np.uint8)
+    for x in (250, 400, 550):
+        cv2.rectangle(img, (x - 30, 150), (x + 30, 550), (200, 120, 30), -1)
+    sail = np.zeros(img.shape[:2], np.uint8)
+    cv2.rectangle(sail, (370, 150), (430, 550), 255, -1)
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: sail)
+    monkeypatch.setattr(cutout, "_on_backdrop", lambda rgb: None)
+    monkeypatch.setattr(cutout, "_best_rectangle", lambda rgb: None)
+    monkeypatch.setattr(cutout, "_echoed_outside", lambda rgb, m: False)
+    out, how = cutout.make_wall_cutout(_jpg(img), 400, 1.0)
+    assert how == "full"

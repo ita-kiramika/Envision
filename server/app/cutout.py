@@ -279,6 +279,15 @@ def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None
         q = _order(cv2.boxPoints(cv2.minAreaRect(c)).astype(np.float32))
         return _webp(_straighten(rgb, q, height, aspect), height), "rectangle"
 
+    ys, xs = np.where(m > 0)
+    box = np.float32([[xs.min(), ys.min()], [xs.max() + 1, ys.min()], [xs.max() + 1, ys.max() + 1], [xs.min(), ys.max() + 1]])
+    if not _fits_listing(box, aspect):
+        # A shape far from the listing's proportions is one part of the piece (one shape painted on a
+        # white panel hanging on a white wall, say), not the piece.
+        if shape_ok:
+            return _webp(full, height), "full"
+        raise ValueError("No piece found in the photo.")
+
     rgba = _cut(rgb)
     rgba[..., 3] = np.where(m > 0, rgba[..., 3], 0)
     ys, xs = np.where(rgba[..., 3] > 8)
