@@ -10,7 +10,7 @@ import { ConsultForm } from './components/ConsultForm';
 import { ProductDetails } from './components/ProductDetails';
 import { SavedRooms } from './components/SavedRooms';
 import { SampleRooms } from './components/SampleRooms';
-import { sampleToPhoto, ROOM_TYPES } from './lib/sampleRooms';
+import { sampleToPhoto, ROOM_TYPES, type SampleRoom } from './lib/sampleRooms';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
@@ -55,6 +55,8 @@ export default function App() {
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
   const [roomId, setRoomId] = useState<string | null>(null);
+  /** For a sample room: where the first pieces go, since the drawing's furniture is known. */
+  const [spots, setSpots] = useState<SampleRoom['spots'] | null>(null);
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved'>('idle');
   const name = useRef(roomName());
 
@@ -128,10 +130,11 @@ export default function App() {
     if (!room) return;
     const wall = byId.get(productId)?.kind === 'wall';
     const last = [...placed].reverse().find((p) => (byId.get(p.productId)?.kind === 'wall') === wall);
-    let y = last ? last.y : room.height * (wall ? 0.32 : 0.62);
-    let x = last ? last.x : room.width / 2;
+    const spot = spots?.[wall ? 'wall' : 'surface'];
+    let y = last ? last.y : spot ? spot.y : room.height * (wall ? 0.32 : 0.62);
+    let x = last ? last.x : spot ? spot.x : room.width / 2;
     // The first tabletop piece stands on the table or shelf top in the middle of the photo, when there is one.
-    if (!wall && !last) y = pickSurface(surfacesNear(room.width / 2, room.width * 0.15, [0.35, 0.92])) ?? y;
+    if (!wall && !last && !spot) y = pickSurface(surfacesNear(room.width / 2, room.width * 0.15, [0.35, 0.92])) ?? y;
     // Then the nearest empty spot along that line, so pieces never land on top of each other.
     const size = sizeOf({ productId, y, nudge: 0 });
     if (size) {
@@ -209,6 +212,7 @@ export default function App() {
     setSelected(null);
     setAreas([]);
     setRoomId(null);
+    setSpots(null);
     setSaved('idle');
   };
 
@@ -296,6 +300,7 @@ export default function App() {
               name.current = `Sample ${label}, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
               setHistory([r]);
               setCals(s.cals);
+              setSpots(s.spots);
               setRoomId(uid());
               setStep('place');
             }}

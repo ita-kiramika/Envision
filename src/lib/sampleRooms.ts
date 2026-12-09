@@ -15,7 +15,11 @@ export interface SampleRoom {
   view: string;
   svg: string;
   cals: Calibration[];
+  /** Where the first wall piece and the first tabletop piece go, in picture pixels. */
+  spots: { wall: Spot; surface: Spot };
 }
+
+export interface Spot { x: number; y: number }
 
 export const ROOM_TYPES: { id: RoomType; label: string }[] = [
   { id: 'living', label: 'Living room' },
@@ -37,7 +41,9 @@ function scene(ppi: number, floorY: number) {
   const cal = (x: number, bottom: number, top: number, label: string): Calibration => ({
     x1: X(x), y1: Y(top), x2: X(x), y2: Y(bottom), inches: top - bottom, label,
   });
-  return { X, Y, box, cal, ppi, floorY };
+  /** A point x inches from the left, h inches above the floor. */
+  const at = (x: number, h: number): Spot => ({ x: X(x), y: Y(h) });
+  return { X, Y, box, cal, at, ppi, floorY };
 }
 
 const defs = `<defs>
@@ -120,6 +126,7 @@ function livingSofa(): SampleRoom {
   ].join('');
   return {
     id: 'living-sofa', type: 'living', view: 'Sofa wall', svg: svgDoc(body),
+    spots: { wall: s.at(75, 52), surface: s.at(133, 24) },
     cals: [s.cal(126, 0, 24, 'Side table (floor to top)'), s.cal(60, 0, 34, 'Sofa back (floor to top)')],
   };
 }
@@ -142,6 +149,7 @@ function livingConsole(): SampleRoom {
   ].join('');
   return {
     id: 'living-console', type: 'living', view: 'Console and shelves', svg: svgDoc(body),
+    spots: { wall: s.at(41, 50), surface: s.at(41, 30) },
     cals: [s.cal(18, 0, 30, 'Console table (floor to top)'), s.cal(80, 0, 52, 'Shelf (floor to top)')],
   };
 }
@@ -177,6 +185,7 @@ function kitchenCounter(): SampleRoom {
   ].join('');
   return {
     id: 'kitchen-counter', type: 'kitchen', view: 'Counter and open shelves', svg: svgDoc(body),
+    spots: { wall: s.at(62, 70), surface: s.at(70, 36) },
     cals: [s.cal(62, 0, 36, 'Kitchen counter (floor to top)'), s.cal(88, 0, 56, 'Shelf (floor to top)')],
   };
 }
@@ -203,6 +212,7 @@ function kitchenSideboard(): SampleRoom {
   ].join('');
   return {
     id: 'kitchen-sideboard', type: 'kitchen', view: 'Dining sideboard', svg: svgDoc(body),
+    spots: { wall: s.at(75, 52), surface: s.at(92, 34) },
     cals: [s.cal(46, 0, 34, 'Sideboard (floor to top)'), s.cal(20, 0, 40.5, 'Wainscot (floor to top)')],
   };
 }
@@ -229,6 +239,7 @@ function bedroomBed(): SampleRoom {
   ].join('');
   return {
     id: 'bedroom-bed', type: 'bedroom', view: 'Bed wall', svg: svgDoc(body),
+    spots: { wall: s.at(83, 64), surface: s.at(39, 24) },
     cals: [s.cal(40, 0, 24, 'Nightstand (floor to top)'), s.cal(83, 0, 50, 'Headboard (floor to top)')],
   };
 }
@@ -254,6 +265,7 @@ function bedroomDresser(): SampleRoom {
   ].join('');
   return {
     id: 'bedroom-dresser', type: 'bedroom', view: 'Dresser', svg: svgDoc(body),
+    spots: { wall: s.at(63, 52), surface: s.at(74, 33) },
     cals: [s.cal(40, 0, 33, 'Dresser (floor to top)'), s.cal(12, 0, 13, 'Basket (floor to top)')],
   };
 }
