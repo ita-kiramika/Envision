@@ -1,15 +1,15 @@
 // Keeps the planner's catalog equal to what's for sale on the store.
 //
-// Runs hourly (pg_cron) and on demand. Two jobs:
+// Runs hourly (pg_cron) and on demand. Three jobs:
 //   1. catalog: read every product from the store (Wix today), update name/artist/price/link/photo
 //      and availability, read sizes from the description. Pieces that sold out, were hidden or
 //      were deleted are marked unavailable, never deleted. Sizes and types Kiramika has
 //      confirmed are never overwritten.
-//   3. aspects: record each cutout's width / height so the planner can size pieces without
-//      downloading every image first.
 //   2. cutouts: make the transparent image each piece needs to be placed in a photo.
 //      Wall pieces use the store photo as is; objects go through the photo tool's
 //      background removal (AI_URL) when it is configured.
+//   3. aspects: record each cutout's width / height so the planner can size pieces without
+//      downloading every image first.
 //
 // Store adapter: fetchStoreProducts() is the only Wix-specific part. Swap it when the store moves.
 // Auth: header x-sync-secret must match private.app_settings('sync_secret').
