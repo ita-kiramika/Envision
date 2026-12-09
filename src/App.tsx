@@ -37,13 +37,14 @@ const STEPS: { id: Step; label: string; short: string }[] = [
   { id: 'place', label: 'Pieces', short: 'Pieces' },
 ];
 const uid = () => Math.random().toString(36).slice(2, 10);
-// The Room step is being tried out first with ?room=new (remembered for the visit).
+// The Room step (tidy up, clean drawing, furniture) is on for everyone. ?room=old hides it for the
+// visit, in case it ever needs switching off quickly.
 const ROOM_STEP = (() => {
   try {
-    if (new URLSearchParams(location.search).get('room') === 'new') sessionStorage.setItem('envision-room-step', '1');
-    return sessionStorage.getItem('envision-room-step') === '1';
+    if (new URLSearchParams(location.search).get('room') === 'old') sessionStorage.setItem('envision-room-step', '0');
+    return sessionStorage.getItem('envision-room-step') !== '0';
   } catch {
-    return false;
+    return true;
   }
 })();
 const roomName = () => `My room, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
