@@ -309,7 +309,8 @@ def _echoed_outside(rgb: np.ndarray, m: np.ndarray) -> bool:
         return False  # a mostly plain piece: colour says nothing
     hues = np.arctan2(obj[:, 1], obj[:, 0])
     hist, edges = np.histogram(hues, bins=24, range=(-np.pi, np.pi))
-    main = hist >= 0.15 * len(obj)  # the piece's main hues
+    main = hist >= 0.15 * len(obj)  # the piece's main hues, and the hues either side of them
+    main = main | np.roll(main, 1) | np.roll(main, -1)
     out = ~near
     if out.sum() < 0.1 * out.size:
         return False
