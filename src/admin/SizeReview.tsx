@@ -13,8 +13,12 @@ interface Row {
   dims_text: string | null;
   dims_status: string;
   cutout_url: string | null;
+  cutout_aspect: number | null;
   product_url: string;
 }
+
+/** Cutouts bundled with the site are stored as "products/x.webp"; admin lives one folder down. */
+const src = (u: string) => (/^(https?:)?\//.test(u) ? u : `../${u}`);
 
 const q = (n: number) => Math.round(n * 4) / 4;
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
@@ -25,14 +29,16 @@ function problem(r: Row, s: RealSize | null): string | null {
   if (!r.cutout_url) return null; // Piece images tab handles these
   if (!s) return null; // still loading
   if (r.dims_status === 'confirmed') return null;
-  if (s.rule === 'turned') return 'The picture fits the listed numbers the other way round, so we turned it';
-  if (s.rule === 'capped') return 'The picture is wider than the listed size allows, so we shrank it to fit';
+  // A turn or shrink that leaves the picture matching the listing closely is almost always right,
+  // so only the loose ones need a person.
+  if (s.rule === 'turned' && s.mismatch > 1.15) return 'The picture fits the listed numbers the other way round, so we turned it';
+  if (s.rule === 'capped' && s.mismatch > 1.15) return 'The picture is wider than the listed size allows, so we shrank it to fit';
   if (s.mismatch > 1.35) return 'The picture\'s shape does not match the listed size';
   return null;
 }
 
 function SizeRowView({ r, onSaved, db }: { r: Row; onSaved: () => void; db: SupabaseClient }) {
-  const [aspect, setAspect] = useState<number | null>(null);
+  const [aspect, setAspect] = useState<number | null>(num(r.cutout_aspect));
   const [edit, setEdit] = useState(false);
   const [h, setH] = useState(String(r.height_in ?? ''));
   const [w, setW] = useState(String(r.width_in ?? ''));
@@ -71,7 +77,7 @@ function SizeRowView({ r, onSaved, db }: { r: Row; onSaved: () => void; db: Supa
   return (
     <li>
       <div className="thumb">
-        {r.cutout_url ? <img src={r.cutout_url} alt="" loading="lazy" onLoad={(e) => setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} /> : <span>No image</span>}
+        {r.cutout_url ? <img src={src(r.cutout_url)} alt="" loading="lazy" onLoad={(e) => setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} /> : <span>No image</span>}
       </div>
       <div>
         <b>{r.name}</b>
@@ -150,7 +156,7 @@ export function SizeReview({ db }: { db: SupabaseClient }) {
   const load = () =>
     db
       .from('products')
-      .select('id,name,artist,kind,height_in,width_in,depth_in,dims_text,dims_status,cutout_url,product_url')
+      .select('id,name,artist,kind,height_in,width_in,depth_in,dims_text,dims_status,cutout_url,cutout_aspect,product_url')
       .eq('available', true)
       .eq('active', true)
       .order('artist')
@@ -160,11 +166,18 @@ export function SizeReview({ db }: { db: SupabaseClient }) {
     load();
   }, []);
 
-  // Flags need each picture's shape, which we only know once it loads; measure them up front here.
+  // Flags need each picture's shape. The sync stores it; measure the few it hasn't yet.
   useEffect(() => {
     if (!rows) return;
     let live = true;
     const out: Record<string, boolean> = {};
+    const flag = (r: Row, aspect: number) => {
+      const s = realSize(
+        { kind: r.kind, heightIn: Number(r.height_in), widthIn: num(r.width_in) ?? undefined, depthIn: num(r.depth_in) ?? undefined, sizeSure: r.dims_status === 'confirmed' || r.dims_status === 'labeled' },
+        aspect,
+      );
+      out[r.id] = !!problem(r, s);
+    };
     Promise.all(
       rows.map(
         (r) =>
@@ -174,17 +187,18 @@ export function SizeReview({ db }: { db: SupabaseClient }) {
               return done();
             }
             if (!r.cutout_url) return done();
+            const known = num(r.cutout_aspect);
+            if (known) {
+              flag(r, known);
+              return done();
+            }
             const img = new Image();
             img.onload = () => {
-              const s = realSize(
-                { kind: r.kind, heightIn: Number(r.height_in), widthIn: num(r.width_in) ?? undefined, depthIn: num(r.depth_in) ?? undefined, sizeSure: r.dims_status === 'confirmed' || r.dims_status === 'labeled' },
-                img.naturalWidth / img.naturalHeight,
-              );
-              out[r.id] = !!problem(r, s);
+              flag(r, img.naturalWidth / img.naturalHeight);
               done();
             };
             img.onerror = () => done();
-            img.src = r.cutout_url;
+            img.src = src(r.cutout_url);
           }),
       ),
     ).then(() => live && setFlags(out));

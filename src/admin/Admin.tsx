@@ -169,7 +169,7 @@ function PieceImages() {
         <ul className="piece-rows">
           {shown.map((p) => (
             <li key={p.id}>
-              <div className="thumb">{p.cutout_url ? <img src={p.cutout_url} alt="" /> : <span>No image</span>}</div>
+              <div className="thumb">{p.cutout_url ? <img src={/^(https?:)?\//.test(p.cutout_url) ? p.cutout_url : `../${p.cutout_url}`} alt="" /> : <span>No image</span>}</div>
               <div>
                 <b>{p.name}</b>
                 <small>
