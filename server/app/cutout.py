@@ -111,7 +111,7 @@ def make_box_cutout(raw: bytes, boxes: list[list[float]], height: int = 900) -> 
     rgb = np.array(src)
     union = np.zeros((H, W), bool)
     rects = []
-    for b in boxes[:8]:
+    for b in boxes[:12]:
         if len(b) != 4:
             raise ValueError("Each box needs four numbers.")
         l, t, r, btm = (min(1.0, max(0.0, float(v))) for v in b)

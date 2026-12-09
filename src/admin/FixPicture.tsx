@@ -52,7 +52,7 @@ export function FixPicture({ db, row, onDone }: { db: SupabaseClient; row: FixRo
     setDraft([Math.min(sx, x), Math.min(sy, y), Math.max(sx, x), Math.max(sy, y)]);
   };
   const up = () => {
-    if (draft && draft[2] - draft[0] > 0.03 && draft[3] - draft[1] > 0.03) setBoxes((b) => [...b, draft].slice(0, 8));
+    if (draft && draft[2] - draft[0] > 0.03 && draft[3] - draft[1] > 0.03) setBoxes((b) => [...b, draft].slice(0, 12));
     start.current = null;
     setDraft(null);
   };
