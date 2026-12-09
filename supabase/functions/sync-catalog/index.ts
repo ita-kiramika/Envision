@@ -5,6 +5,8 @@
 //      and availability, read sizes from the description. Pieces that sold out, were hidden or
 //      were deleted are marked unavailable, never deleted. Sizes and types Kiramika has
 //      confirmed are never overwritten.
+//   3. aspects: record each cutout's width / height so the planner can size pieces without
+//      downloading every image first.
 //   2. cutouts: make the transparent image each piece needs to be placed in a photo.
 //      Wall pieces use the store photo as is; objects go through the photo tool's
 //      background removal (AI_URL) when it is configured.
@@ -13,6 +15,7 @@
 // Auth: header x-sync-secret must match private.app_settings('sync_secret').
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { artistFrom, cleanName, extractDimsText, guessKind, parseDims, excerpt } from "./parse.ts";
+import { imageSize } from "./imagesize.ts";
 
 interface StoreProduct {
   sourceId: string;
@@ -102,6 +105,7 @@ async function syncCatalog(db: SupabaseClient) {
       depth_in: keepDims ? old!.depth_in : (dims.depthIn ?? (old?.depth_in as number | null) ?? null),
       dims_status: keepDims ? "confirmed" : dims.status,
       cutout_url: photoChanged ? null : (old?.cutout_url ?? null),
+      cutout_aspect: photoChanged ? null : (old?.cutout_aspect ?? null),
       cutout_status: photoChanged || !old ? "pending" : old.cutout_status,
       cutout_image_source: photoChanged || !old ? null : old.cutout_image_source,
       sort: i,
@@ -161,7 +165,11 @@ async function makeCutouts(db: SupabaseClient, limit: number) {
       const up = await db.storage.from("product-cutouts").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw up.error;
       const url = db.storage.from("product-cutouts").getPublicUrl(path).data.publicUrl + `?v=${Date.now()}`;
-      await db.from("products").update({ cutout_url: url, cutout_status: "ready", cutout_image_source: p.image_url }).eq("id", p.id);
+      const size = imageSize(bytes);
+      await db.from("products").update({
+        cutout_url: url, cutout_status: "ready", cutout_image_source: p.image_url,
+        cutout_aspect: size ? size.w / size.h : null,
+      }).eq("id", p.id);
       made++;
     } catch (_e) {
       await db.from("products").update({ cutout_status: "failed" }).eq("id", p.id);
@@ -171,6 +179,26 @@ async function makeCutouts(db: SupabaseClient, limit: number) {
   const { count: waiting } = aiUrl ? { count: 0 } : await db.from("products").select("id", { count: "exact", head: true })
     .eq("available", true).eq("active", true).eq("cutout_status", "pending").eq("kind", "object").eq("kind_status", "confirmed");
   return { cutoutsMade: made, cutoutsFailed: failed, objectsWaitingForPhotoTool: (waiting ?? 0) + skipped };
+}
+
+/** Records each cutout's shape (width / height) so the planner can size pieces before their images load. */
+async function fillAspects(db: SupabaseClient, limit: number) {
+  const { data: todo } = await db.from("products").select("id,cutout_url")
+    .not("cutout_url", "is", null).is("cutout_aspect", null).limit(limit);
+  let filled = 0, unreadable = 0;
+  for (const p of todo ?? []) {
+    try {
+      const r = await fetch(p.cutout_url as string);
+      if (!r.ok) throw new Error(`image ${r.status}`);
+      const size = imageSize(new Uint8Array(await r.arrayBuffer()));
+      if (!size || !size.w || !size.h) throw new Error("unknown format");
+      await db.from("products").update({ cutout_aspect: size.w / size.h }).eq("id", p.id);
+      filled++;
+    } catch (_e) {
+      unreadable++;
+    }
+  }
+  return { aspectsFilled: filled, aspectsUnreadable: unreadable };
 }
 
 Deno.serve(async (req) => {
@@ -184,6 +212,7 @@ Deno.serve(async (req) => {
   try {
     if (job === "all" || job === "catalog") Object.assign(result, await syncCatalog(db));
     if (job === "all" || job === "cutouts") Object.assign(result, await makeCutouts(db, limit));
+    if (job === "all" || job === "aspects") Object.assign(result, await fillAspects(db, job === "aspects" ? 200 : 40));
     return Response.json({ ok: true, ...result });
   } catch (e) {
     return Response.json({ ok: false, error: String(e), ...result }, { status: 500 });

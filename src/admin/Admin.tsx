@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient, type Session } from '@supabase/supabase-js';
+import { SizeReview } from './SizeReview';
 
 const db = createClient(import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_ANON_KEY as string, {
   auth: { persistSession: true, detectSessionInUrl: true, storageKey: 'kiramika-envision-admin' },
@@ -115,7 +116,15 @@ function PieceImages() {
       return setMsg(`Upload failed: ${up.error.message}`);
     }
     const url = db.storage.from('product-cutouts').getPublicUrl(path).data.publicUrl;
-    const { error } = await db.from('products').update({ cutout_url: url, cutout_status: 'manual' }).eq('id', p.id);
+    let aspect: number | null = null;
+    try {
+      const bmp = await createImageBitmap(f);
+      aspect = bmp.width / bmp.height;
+      bmp.close();
+    } catch {
+      /* the hourly sync fills it in */
+    }
+    const { error } = await db.from('products').update({ cutout_url: url, cutout_status: 'manual', cutout_aspect: aspect }).eq('id', p.id);
     setBusy(null);
     if (error) return setMsg(`Saved the file but couldn't update the piece: ${error.message}`);
     setMsg(`${p.name} updated. It's live in the planner now.`);
@@ -360,7 +369,7 @@ export function Admin() {
   const [days, setDays] = useState(30);
   const [stats, setStats] = useState<Stats | null>(null);
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState<'usage' | 'consults' | 'pieces'>('usage');
+  const [tab, setTab] = useState<'usage' | 'consults' | 'pieces' | 'sizes'>('usage');
 
   useEffect(() => {
     db.auth.getSession().then(({ data }) => {
@@ -426,6 +435,9 @@ export function Admin() {
               </button>
               <button aria-pressed={tab === 'pieces'} onClick={() => setTab('pieces')}>
                 Piece images
+              </button>
+              <button aria-pressed={tab === 'sizes'} onClick={() => setTab('sizes')}>
+                Piece sizes
               </button>
             </div>
             <div className="seg3 range" role="group" aria-label="Date range">
@@ -500,6 +512,8 @@ export function Admin() {
             </>
           ) : tab === 'pieces' ? (
             <PieceImages />
+          ) : tab === 'sizes' ? (
+            <SizeReview db={db} />
           ) : stats.consults.length ? (
             <ul className="consults">
               {stats.consults.map((c) => (

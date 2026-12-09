@@ -1,5 +1,5 @@
 .admin .toolbar { margin-bottom: 14px; }
-.admin .tabs { min-width: 460px; margin: 0; grid-template-columns: repeat(3, 1fr); }
+.admin .tabs { min-width: 600px; margin: 0; grid-template-columns: repeat(4, 1fr); }
 .admin .range { min-width: 260px; margin: 0; }
 .admin .card { margin-bottom: 16px; }
 .signin { max-width: 420px; }
@@ -53,5 +53,11 @@
 .st-failed { color: var(--warn); }
 .st-manual { color: var(--olive); }
 .btn.disabled { opacity: 0.5; pointer-events: none; }
-@media (max-width: 640px) { .admin .tabs { min-width: 0; width: 100%; } .piece-rows li { grid-template-columns: 56px minmax(0, 1fr); } .piece-rows li > .row { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .admin .tabs { min-width: 0; width: 100%; grid-template-columns: repeat(2, 1fr); } .piece-rows li { grid-template-columns: 56px minmax(0, 1fr); } .piece-rows li > .row { grid-column: 1 / -1; } }
 .admin a:not(.btn):not(.brand) { color: var(--olive); }
+
+.size-edit { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; align-items: end; }
+.size-edit label { display: grid; gap: 2px; font-size: 13px; color: var(--mute); }
+.size-edit input { width: 72px; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 4px; }
+.size-edit select { padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 4px; }
+.size-edit small { flex-basis: 100%; }
