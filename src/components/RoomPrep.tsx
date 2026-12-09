@@ -119,8 +119,10 @@ export function RoomPrep(p: Props) {
   };
 
   const lw = Math.max(2, Math.max(w, h) / 450);
-  const sceneMsg =
-    p.sceneState === 'loading'
+  // Picking things from a list only works on the drawing. On the photo, people circle what to take out.
+  const sceneMsg = !drawingLook
+    ? null
+    : p.sceneState === 'loading'
       ? 'Finding the things in your room…'
       : p.sceneState === 'failed'
         ? p.canDraw
@@ -148,7 +150,7 @@ export function RoomPrep(p: Props) {
           onPointerDown={(e) => e.target === svg.current && setSelF(null)}
         >
           <image href={p.picture.src} x={0} y={0} width={w} height={h} />
-          {scene && (
+          {scene && drawingLook && (
             <g aria-hidden="true">
               {things.map((o) => {
                 const isOut = out.has(o.id);
@@ -241,13 +243,13 @@ export function RoomPrep(p: Props) {
         <div className="card">
           <h2>Tidy up</h2>
           {sceneMsg && <p className="note small">{sceneMsg}</p>}
-          {p.sceneState === 'failed' && p.onRetry && (
+          {drawingLook && p.sceneState === 'failed' && p.onRetry && (
             <button className="btn quiet" onClick={p.onRetry}>
               Try again
             </button>
           )}
-          {p.sceneState === 'ready' && !things.length && <p className="note small">We didn't spot anything to take out.</p>}
-          {movable.length > 0 && (
+          {drawingLook && p.sceneState === 'ready' && !things.length && <p className="note small">We didn't spot anything to take out.</p>}
+          {drawingLook && movable.length > 0 && (
             <>
               <p className="note small" id="tidy-help">
                 {drawingLook ? 'Take out anything you won\'t keep. You can put it back any time. You can also tap things in the picture.' : 'Take out anything you won\'t keep. Each one takes a few seconds.'}
@@ -269,7 +271,7 @@ export function RoomPrep(p: Props) {
               )}
             </>
           )}
-          {fixtures.length > 0 && (
+          {drawingLook && fixtures.length > 0 && (
             <details className="prep-more">
               <summary>Windows, doors and other parts of the room ({fixtures.length})</summary>
               <ul className="prep-list">
@@ -285,12 +287,12 @@ export function RoomPrep(p: Props) {
             </button>
           )}
           {!drawingLook && (
-            <p className="note small">
-              Something else to change?{' '}
-              <button className="link tight" onClick={p.onTouchUp}>
-                Circle it and tell us
+            <>
+              <p className="note small">Circle anything you'd like gone, and we'll take it out of your photo. You can skip this if your room is ready.</p>
+              <button className="btn" onClick={p.onTouchUp}>
+                Circle what to take out
               </button>
-            </p>
+            </>
           )}
           {p.error && (
             <p className="error" role="alert">
