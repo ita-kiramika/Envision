@@ -122,6 +122,17 @@ export default function App() {
     }
   };
 
+  const setNudge = (id: string, n: number) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, nudge: n } : p)));
+  const setAngle = (id: string, a: number) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, angle: a } : p)));
+  const autoAngleFor = (id: string) => {
+    const q = placed.find((p) => p.uid === id);
+    return q ? autoAngle(id, q.x, q.y) : Promise.resolve(0);
+  };
+  const removePiece = (id: string) => {
+    setPlaced((l) => l.filter((p) => p.uid !== id));
+    setSelected(null);
+  };
+
   const arrangementBlob = async () => (room ? renderArrangement(room, placed, byId, labeled(cals)) : null);
 
   const savePicture = async () => {
@@ -258,6 +269,14 @@ export default function App() {
               selected={selected}
               onSelect={setSelected}
               onMove={(id, x, y) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, x, y } : p)))}
+              onNudge={setNudge}
+              onAngle={setAngle}
+              onAutoAngle={autoAngleFor}
+              onRemove={removePiece}
+              onDetails={(id) => {
+                setDetails(id);
+                track('details_opened', id, { from: 'photo' });
+              }}
             />
             <div className="hint">
               {step === 'scale'
@@ -269,7 +288,9 @@ export default function App() {
                       ? 'Now draw a line on something closer or farther away.'
                       : 'Drag a dot to adjust a line.'
                 : placed.length
-                  ? 'Drag to move. Tap a piece to see its details.'
+                  ? selected
+                    ? 'Drag to move. Drag the round handle to resize.'
+                    : 'Tap a piece to resize, turn or remove it.'
                   : 'Add a piece from the list.'}
             </div>
           </section>
@@ -296,16 +317,10 @@ export default function App() {
                   placed={placed}
                   selected={selected}
                   onAdd={addPiece}
-                  onRemove={(id) => {
-                    setPlaced((l) => l.filter((p) => p.uid !== id));
-                    setSelected(null);
-                  }}
-                  onNudge={(id, n) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, nudge: n } : p)))}
-                  onAngle={(id, a) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, angle: a } : p)))}
-                  onAutoAngle={(id) => {
-                    const q = placed.find((p) => p.uid === id);
-                    return q ? autoAngle(id, q.x, q.y) : Promise.resolve(0);
-                  }}
+                  onRemove={removePiece}
+                  onNudge={setNudge}
+                  onAngle={setAngle}
+                  onAutoAngle={autoAngleFor}
                   onDetails={(id) => {
                     setDetails(id);
                     track('details_opened', id, { from: 'list' });
@@ -338,7 +353,7 @@ export default function App() {
 
                 <div className="card">
                   <h2>Keep this look</h2>
-                  <div className="row wrapgap">
+                  <div className="row wrapgap keep-actions">
                     <button className="btn primary" disabled={!placed.length || saving} onClick={savePicture}>
                       {saving ? 'Saving…' : 'Save picture'}
                     </button>
@@ -368,6 +383,16 @@ export default function App() {
               </>
             )}
           </aside>
+          {step === 'place' && (
+            <div className="dock" role="group" aria-label="Keep this look">
+              <button className="btn primary" disabled={!placed.length || saving} onClick={savePicture}>
+                {saving ? 'Saving…' : 'Save picture'}
+              </button>
+              <button className="btn" onClick={() => { setConsultOpen(true); track('consult_opened', null, { from: 'dock' }); }}>
+                Live consult
+              </button>
+            </div>
+          )}
         </main>
       )}
 

@@ -32,6 +32,65 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
   return (
     <div className="card">
       <h2>Choose pieces</h2>
+      {sel && selProduct && (
+        <div className="selected" id="selected-piece">
+          <div className="sel-head">
+            <img src={selProduct.cutout} alt="" />
+            <div>
+              <b>{selProduct.name}</b>
+              <small>
+                {selProduct.artist}
+                {selProduct.price ? ` · ${selProduct.price}` : ''}
+              </small>
+              <small>{sizeLine(selProduct)}</small>
+            </div>
+          </div>
+          <div className="row wrapgap">
+            <button className="btn small" onClick={() => onDetails(selProduct.id)}>
+              Details
+            </button>
+            <a className="btn small primary" href={selProduct.url} target="_blank" rel="noopener" onClick={() => track('shop_clicked', selProduct.id, { from: 'selected piece' })}>
+              Shop
+            </a>
+            <button className="link" onClick={() => onRemove(sel.uid)}>
+              Remove from photo
+            </button>
+          </div>
+          <label className="field">
+            <span>
+              Size fine-tune: {sel.nudge > 0 ? '+' : ''}
+              {sel.nudge}%
+            </span>
+            <input type="range" min={-30} max={30} step={1} value={sel.nudge} onChange={(e) => onNudge(sel.uid, +e.target.value)} />
+          </label>
+          <p className="note small">0% is the listed size at your measured scale. You can also tap the piece on your photo.</p>
+          {selProduct.kind === 'wall' && (
+            <>
+              <label className="field">
+                <span>
+                  Wall angle: {sel.angle ? `${Math.abs(sel.angle)}° ${sel.angle > 0 ? 'right side farther' : 'left side farther'}` : 'straight on'}
+                </span>
+                <input type="range" min={-60} max={60} step={1} value={sel.angle ?? 0} onChange={(e) => { setAngleNote(''); onAngle(sel.uid, +e.target.value); }} />
+              </label>
+              <div className="row wrapgap">
+                <button
+                  className="btn small"
+                  onClick={async () => {
+                    const d = await onAutoAngle(sel.uid);
+                    setAngleNote(d ? `Matched the wall: ${Math.abs(d)}°.` : "Couldn't find the wall's lines here. Use the slider.");
+                  }}
+                >
+                  Match the wall
+                </button>
+                <button className="link" onClick={() => { setAngleNote(''); onAngle(sel.uid, 0); }}>
+                  Straight on
+                </button>
+              </div>
+              {angleNote && <p className="note small">{angleNote}</p>}
+            </>
+          )}
+        </div>
+      )}
       {products.length > 4 && (
         <label className="field">
           <span>Search pieces or artists</span>
@@ -71,65 +130,6 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
         })}
       </ul>
 
-      {sel && selProduct && (
-        <div className="selected">
-          <div className="sel-head">
-            <img src={selProduct.cutout} alt="" />
-            <div>
-              <b>{selProduct.name}</b>
-              <small>
-                {selProduct.artist}
-                {selProduct.price ? ` · ${selProduct.price}` : ''}
-              </small>
-              <small>{sizeLine(selProduct)}</small>
-            </div>
-          </div>
-          <div className="row wrapgap">
-            <button className="btn small" onClick={() => onDetails(selProduct.id)}>
-              Details
-            </button>
-            <a className="btn small primary" href={selProduct.url} target="_blank" rel="noopener" onClick={() => track('shop_clicked', selProduct.id, { from: 'selected piece' })}>
-              Shop
-            </a>
-            <button className="link" onClick={() => onRemove(sel.uid)}>
-              Remove from photo
-            </button>
-          </div>
-          <label className="field">
-            <span>
-              Size fine-tune: {sel.nudge > 0 ? '+' : ''}
-              {sel.nudge}%
-            </span>
-            <input type="range" min={-15} max={15} step={1} value={sel.nudge} onChange={(e) => onNudge(sel.uid, +e.target.value)} />
-          </label>
-          <p className="note small">0% is the listed size at your measured scale.</p>
-          {selProduct.kind === 'wall' && (
-            <>
-              <label className="field">
-                <span>
-                  Wall angle: {sel.angle ? `${Math.abs(sel.angle)}° ${sel.angle > 0 ? 'right side farther' : 'left side farther'}` : 'straight on'}
-                </span>
-                <input type="range" min={-60} max={60} step={1} value={sel.angle ?? 0} onChange={(e) => { setAngleNote(''); onAngle(sel.uid, +e.target.value); }} />
-              </label>
-              <div className="row wrapgap">
-                <button
-                  className="btn small"
-                  onClick={async () => {
-                    const d = await onAutoAngle(sel.uid);
-                    setAngleNote(d ? `Matched the wall: ${Math.abs(d)}°.` : "Couldn't find the wall's lines here. Use the slider.");
-                  }}
-                >
-                  Match the wall
-                </button>
-                <button className="link" onClick={() => { setAngleNote(''); onAngle(sel.uid, 0); }}>
-                  Straight on
-                </button>
-              </div>
-              {angleNote && <p className="note small">{angleNote}</p>}
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }

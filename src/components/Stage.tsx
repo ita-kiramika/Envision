@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
 import { columnsBox, stripTransform, wallColumns } from '../lib/perspective';
+import { barPlace, clampNudge, dragAngle, nudgeWords, resizeNudge } from '../lib/handles';
+import { PieceBar } from './PieceBar';
 
 export type Mode = 'calibrate' | 'arrange';
 
@@ -21,13 +23,62 @@ interface Props {
   selected: string | null;
   onSelect: (uid: string | null) => void;
   onMove: (uid: string, x: number, y: number) => void;
+  onNudge?: (uid: string, pct: number) => void;
+  onAngle?: (uid: string, deg: number) => void;
+  onAutoAngle?: (uid: string) => Promise<number | undefined>;
+  onRemove?: (uid: string) => void;
+  onDetails?: (productId: string) => void;
 }
+
+type Grab =
+  | { kind: 'move'; uid: string; dx: number; dy: number }
+  | { kind: 'size'; uid: string; anchor: { x: number; y: number }; start: { x: number; y: number }; n0: number }
+  | { kind: 'turn'; uid: string; sx: number; a0: number };
 
 export function Stage(p: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [draft, setDraft] = useState<Calibration | null>(null);
-  const drag = useRef<{ uid: string; dx: number; dy: number } | null>(null);
+  const drag = useRef<Grab | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // Screen layout of the photo: image px per screen px, and where the photo sits in the stage.
+  const [view, setView] = useState({ k: 1, ox: 0, oy: 0, w: 0, h: 0 });
+  const measure = () => {
+    const s = svg.current;
+    const m = s?.getScreenCTM();
+    const host = s?.parentElement;
+    if (!s || !m || !host) return;
+    const r = host.getBoundingClientRect();
+    const next = { k: 1 / m.a, ox: m.e - r.left - host.clientLeft, oy: m.f - r.top - host.clientTop, w: p.room.width * m.a, h: p.room.height * m.a };
+    setView((v) => (Math.abs(v.k - next.k) < 1e-6 && Math.abs(v.ox - next.ox) < 0.5 && Math.abs(v.oy - next.oy) < 0.5 ? v : next));
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const s = svg.current;
+    if (!s) return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(s);
+    if (s.parentElement) ro.observe(s.parentElement);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.room.width, p.room.height]);
   const endDrag = useRef<{ i: number; end: 1 | 2 } | null>(null);
+
+  /** Where a placed piece is drawn, in image px. */
+  const geom = (pl: Placed) => {
+    const prod = p.products.get(pl.productId);
+    if (!prod) return null;
+    const size = pieceSizePx(prod, p.aspects[prod.id] ?? 0.6, pl.y, p.calibrations, pl.nudge);
+    if (size == null) return null;
+    const { w, h } = size;
+    const wall = prod.kind === 'wall';
+    const cols = wall && pl.angle ? wallColumns(p.room, pl.x, pl.y, w, h, pl.angle) : null;
+    const box = cols ? columnsBox(cols) : { x: pl.x - w / 2, y: wall ? pl.y - h / 2 : pl.y - h, w, h };
+    return { prod, w, h, wall, cols, box };
+  };
 
   const toImage = (e: React.PointerEvent) => {
     const s = svg.current!;
@@ -60,12 +111,17 @@ export function Stage(p: Props) {
       e.preventDefault();
       return;
     }
-    const g = (e.target as Element).closest('[data-uid]');
+    const t = e.target as Element;
+    const g = t.closest('[data-uid]');
     if (!g) return p.onSelect(null);
     const uid = g.getAttribute('data-uid')!;
     const piece = p.placed.find((x) => x.uid === uid)!;
-    drag.current = { uid, dx: piece.x - pt.x, dy: piece.y - pt.y };
+    const handle = t.closest('[data-handle]')?.getAttribute('data-handle');
+    if (handle === 'size') drag.current = { kind: 'size', uid, anchor: { x: piece.x, y: piece.y }, start: { x: pt.x, y: pt.y }, n0: piece.nudge };
+    else if (handle === 'turn') drag.current = { kind: 'turn', uid, sx: e.clientX, a0: piece.angle ?? 0 };
+    else drag.current = { kind: 'move', uid, dx: piece.x - pt.x, dy: piece.y - pt.y };
     p.onSelect(uid);
+    setDragging(true);
     svg.current!.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
@@ -79,7 +135,11 @@ export function Stage(p: Props) {
       p.onCalibrationsChange(p.calibrations.map((c, j) => (j !== i ? c : end === 1 ? { ...c, x1: x, y1: y } : { ...c, x2: x, y2: y })));
       return;
     }
-    if (drag.current) p.onMove(drag.current.uid, clampX(pt.x + drag.current.dx), clampY(pt.y + drag.current.dy));
+    const d = drag.current;
+    if (!d) return;
+    if (d.kind === 'move') p.onMove(d.uid, clampX(pt.x + d.dx), clampY(pt.y + d.dy));
+    else if (d.kind === 'size') p.onNudge?.(d.uid, resizeNudge(d.anchor, d.start, pt, d.n0));
+    else p.onAngle?.(d.uid, dragAngle(d.a0, e.clientX - d.sx));
   };
   const onUp = () => {
     if (draft) {
@@ -91,8 +151,18 @@ export function Stage(p: Props) {
     }
     drag.current = null;
     endDrag.current = null;
+    setDragging(false);
   };
   const onKey = (e: React.KeyboardEvent, uid: string) => {
+    const cur = p.placed.find((x) => x.uid === uid)!;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && p.onRemove) {
+      e.preventDefault();
+      return p.onRemove(uid);
+    }
+    if ((e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') && p.onNudge) {
+      e.preventDefault();
+      return p.onNudge(uid, clampNudge(cur.nudge + (e.key === '+' || e.key === '=' ? 3 : -3)));
+    }
     const d = e.shiftKey ? 10 : 2;
     const m: Record<string, [number, number]> = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] };
     const v = m[e.key];
@@ -103,9 +173,33 @@ export function Stage(p: Props) {
   };
 
   const lineW = Math.max(2, p.room.width / 500);
+  const u = view.k; // one screen pixel, in image px
+
+  const sel = p.mode === 'arrange' && !dragging ? p.placed.find((x) => x.uid === p.selected) : undefined;
+  const selGeom = sel ? geom(sel) : null;
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barSize, setBarSize] = useState({ w: 280, h: 96 });
+  useLayoutEffect(() => {
+    const b = barRef.current;
+    if (b && (Math.abs(b.offsetWidth - barSize.w) > 1 || Math.abs(b.offsetHeight - barSize.h) > 1)) setBarSize({ w: b.offsetWidth, h: b.offsetHeight });
+  });
+  let barPos: { left: number; top: number } | null = null;
+  if (sel && selGeom) {
+    const b = selGeom.box;
+    const k = 1 / u;
+    const place = barPlace(
+      { left: b.x * k, top: b.y * k, right: (b.x + b.w) * k, bottom: (b.y + b.h) * k },
+      { w: view.w, h: view.h },
+      barSize,
+      14,
+      selGeom.wall ? 48 : 16,
+    );
+    barPos = { left: place.left + view.ox, top: place.top + view.oy };
+  }
   const lines = draft ? [...p.calibrations, draft] : p.calibrations;
 
   return (
+    <>
     <svg
       ref={svg}
       className={`stage-svg mode-${p.mode}`}
@@ -133,16 +227,11 @@ export function Stage(p: Props) {
             return wa - wb || a.y - b.y;
           })
           .map((pl) => {
-            const prod = p.products.get(pl.productId);
-            if (!prod) return null;
-            const size = pieceSizePx(prod, p.aspects[prod.id] ?? 0.6, pl.y, p.calibrations, pl.nudge);
-            if (size == null) return null;
-            const { w, h } = size;
-            const wall = prod.kind === 'wall';
-            const angled = wall && !!pl.angle;
-            const cols = angled ? wallColumns(p.room, pl.x, pl.y, w, h, pl.angle!) : null;
-            const box = cols ? columnsBox(cols) : { x: pl.x - w / 2, y: wall ? pl.y - h / 2 : pl.y - h, w, h };
+            const gm = geom(pl);
+            if (!gm) return null;
+            const { prod, w, h, wall, cols, box } = gm;
             const top = box.y;
+            const on = p.selected === pl.uid;
             const ws = wall ? wallShadow(box.x + box.w / 2, box.y + box.h / 2, box.w, box.h) : null;
             const IH = 1000;
             const IW = IH * (w / h);
@@ -150,10 +239,10 @@ export function Stage(p: Props) {
               <g
                 key={pl.uid}
                 data-uid={pl.uid}
-                className={`piece${p.selected === pl.uid ? ' is-selected' : ''}`}
+                className={`piece${on ? ' is-selected' : ''}`}
                 tabIndex={0}
                 role="button"
-                aria-label={`${prod.name}. Drag or use arrow keys to move.`}
+                aria-label={`${prod.name}. Drag or use arrow keys to move, plus or minus to resize, Delete to remove.`}
                 onKeyDown={(e) => onKey(e, pl.uid)}
                 onFocus={() => p.onSelect(pl.uid)}
               >
@@ -183,6 +272,21 @@ export function Stage(p: Props) {
                   </>
                 ) : (
                   <image href={prod.cutout} x={pl.x - w / 2} y={top} width={w} height={h} />
+                )}
+                {on && !dragging && p.onNudge && (
+                  <g data-handle="size" className="handle" aria-hidden="true">
+                    <circle cx={box.x + box.w} cy={box.y + box.h} r={u * 22} fill="transparent" />
+                    <circle cx={box.x + box.w} cy={box.y + box.h} r={u * 11} className="handle-dot" strokeWidth={u * 2} />
+                    <path d={resizeIcon(box.x + box.w, box.y + box.h, u)} className="handle-icon" strokeWidth={u * 1.8} />
+                  </g>
+                )}
+                {on && !dragging && wall && p.onAngle && (
+                  <g data-handle="turn" className="handle turn" aria-hidden="true">
+                    <line x1={box.x + box.w / 2} y1={box.y + box.h} x2={box.x + box.w / 2} y2={box.y + box.h + u * 30} className="handle-stem" strokeWidth={u * 2} />
+                    <circle cx={box.x + box.w / 2} cy={box.y + box.h + u * 30} r={u * 22} fill="transparent" />
+                    <circle cx={box.x + box.w / 2} cy={box.y + box.h + u * 30} r={u * 11} className="handle-dot" strokeWidth={u * 2} />
+                    <path d={turnIcon(box.x + box.w / 2, box.y + box.h + u * 30, u)} className="handle-icon" strokeWidth={u * 1.8} />
+                  </g>
                 )}
               </g>
             );
@@ -226,5 +330,35 @@ export function Stage(p: Props) {
           );
         })}
     </svg>
+    {sel && selGeom && barPos && (
+      <PieceBar
+        ref={barRef}
+        style={{ left: barPos.left, top: barPos.top }}
+        product={selGeom.prod}
+        placed={sel}
+        sizeWords={nudgeWords(sel.nudge)}
+        onNudge={p.onNudge ? (n) => p.onNudge!(sel.uid, clampNudge(n)) : undefined}
+        onAutoAngle={selGeom.wall && p.onAutoAngle ? () => p.onAutoAngle!(sel.uid) : undefined}
+        onStraight={selGeom.wall && p.onAngle && sel.angle ? () => p.onAngle!(sel.uid, 0) : undefined}
+        onDetails={p.onDetails ? () => p.onDetails!(selGeom.prod.id) : undefined}
+        onRemove={p.onRemove ? () => p.onRemove!(sel.uid) : undefined}
+        onClose={() => p.onSelect(null)}
+      />
+    )}
+    </>
   );
+}
+
+/** Two small arrows pointing out from the corner, drawn around (x, y). */
+function resizeIcon(x: number, y: number, u: number) {
+  const a = 4.5 * u;
+  const t = 2.5 * u;
+  return `M${x - a} ${y - a}L${x + a} ${y + a}M${x - a} ${y - a + t}V${y - a}H${x - a + t}M${x + a} ${y + a - t}V${y + a}H${x + a - t}`;
+}
+
+/** A left and right arrow, for turning a wall piece. */
+function turnIcon(x: number, y: number, u: number) {
+  const a = 5.5 * u;
+  const t = 2.5 * u;
+  return `M${x - a} ${y}H${x + a}M${x - a + t} ${y - t}L${x - a} ${y}L${x - a + t} ${y + t}M${x + a - t} ${y - t}L${x + a} ${y}L${x + a - t} ${y + t}`;
 }

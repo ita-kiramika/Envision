@@ -135,7 +135,7 @@ textarea { resize: vertical; }
 .tray b { display: block; font-size: 15px; line-height: 1.25; }
 .tray small, .sel-head small { display: block; color: var(--mute); font-size: 13px; }
 .scroll-list { max-height: 52vh; overflow-y: auto; }
-.selected { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.selected { margin: 4px 0 14px; padding: 12px; background: var(--tint); border-radius: 6px; }
 .sel-head { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 10px; }
 
 .shop ul { list-style: none; padding: 0; margin: 0; }
@@ -214,4 +214,39 @@ textarea { resize: vertical; }
   .steps .short { display: inline; }
   .save-state { grid-column: 1 / -1; margin: 0; text-align: right; font-size: 12px; min-height: 0; }
   .save-state:empty { display: none; }
+}
+
+/* on-photo controls for the tapped piece */
+.handle { cursor: nwse-resize; }
+.handle.turn { cursor: ew-resize; }
+.handle-dot { fill: #fff; stroke: var(--btn); }
+.handle-icon, .handle-stem { fill: none; stroke: var(--btn); stroke-linecap: round; stroke-linejoin: round; }
+.handle-stem { stroke: #fff; }
+.piece-bar { position: absolute; z-index: 3; width: max-content; max-width: calc(100% - 8px); background: rgba(255, 253, 248, 0.97); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(60, 44, 25, 0.22); padding: 6px 6px 4px; }
+.pb-head { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 2px 6px; font-size: 13px; }
+.pb-head b { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pb-head span { color: var(--olive); white-space: nowrap; }
+.pb-x { margin-left: auto; background: none; border: 0; font-size: 20px; line-height: 1; padding: 0 6px; cursor: pointer; color: var(--mute); min-height: 28px; }
+.pb-row { display: flex; gap: 2px; }
+.pb-tool { display: grid; justify-items: center; gap: 1px; min-width: 56px; min-height: 52px; padding: 5px 6px 4px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-size: 12px; line-height: 1.15; color: var(--ink); }
+.pb-tool svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pb-tool:hover:not(:disabled) { background: var(--tint); }
+.pb-tool:disabled { opacity: 0.35; cursor: default; }
+.pb-tool.danger { color: var(--warn); }
+
+/* pieces view on phones and narrow windows: keep the photo in view while the list scrolls under it,
+   with Save and Consult always at hand */
+.dock { display: none; }
+@media (max-width: 860px) {
+  .wrap .stage { position: sticky; top: 0; z-index: 4; box-shadow: 0 4px 14px rgba(60, 44, 25, 0.12); }
+  .wrap .stage-svg { max-height: 50vh; }
+  .wrap .scroll-list { max-height: none; overflow: visible; }
+  .dock { display: flex; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding: 10px 12px max(10px, env(safe-area-inset-bottom)); background: rgba(253, 249, 242, 0.97); border-top: 1px solid var(--line); }
+  .dock .btn { flex: 1; }
+  .wrap:has(.dock) { padding-bottom: 76px; }
+  .keep-actions { display: none; }
+}
+@media (max-width: 600px) {
+  .wrap .stage-svg { max-height: 44vh; }
+  .pb-tool { min-width: 50px; padding: 4px 3px; font-size: 11.5px; }
 }
