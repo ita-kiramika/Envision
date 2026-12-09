@@ -127,12 +127,14 @@ export default function App() {
     if (!room || !roomId || !roomsSupported()) return;
     setSaved('saving');
     const t = setTimeout(() => {
-      saveRoom({ id: roomId, name: name.current, room, cals, placed, prep: { look, hidden: photoEdits.length ? [] : hidden, furniture } })
+      const first = history[0];
+      const found = first && scene?.of === first.src ? scene.data ?? undefined : undefined;
+      saveRoom({ id: roomId, name: name.current, room, cals, placed, prep: { look, hidden: photoEdits.length ? [] : hidden, furniture }, scene: found })
         .then(() => setSaved('saved'))
         .catch(() => setSaved('idle'));
     }, 700);
     return () => clearTimeout(t);
-  }, [room, roomId, cals, placed, look, hidden, furniture, photoEdits.length]);
+  }, [room, roomId, cals, placed, look, hidden, furniture, photoEdits.length, scene]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => setLive(room ? step : 'photo', placed.length), [step, room, placed.length]);
 
@@ -377,7 +379,13 @@ export default function App() {
     if (!r) return;
     reset();
     name.current = r.name;
-    setHistory([{ src: URL.createObjectURL(r.photo), width: r.width, height: r.height }]);
+    const src = URL.createObjectURL(r.photo);
+    setHistory([{ src, width: r.width, height: r.height }]);
+    if (r.scene) {
+      // Already scanned when it was saved: no need to wait for the photo server again.
+      sceneAsked.current = src;
+      setScene({ of: src, data: r.scene });
+    }
     setCals(r.cals);
     setPlaced(r.placed);
     setRoomId(r.id);
@@ -595,6 +603,9 @@ export default function App() {
                       : 'Drag to move. The round handle resizes it.'
                     : 'Tap a piece to resize, turn or remove it.'
                   : 'Add a piece from the list.'}
+              {step === 'place' && useDrawing && (hidden.length > 0 || furniture.length > 0) && composed?.key !== composeKey && (
+                <span className="hint-busy" role="status"> Getting your room ready…</span>
+              )}
             </div>
           </section>
 

@@ -1,5 +1,5 @@
 import type { Calibration, Placed, RoomPhoto } from './types';
-import type { Furniture } from './roomScene';
+import type { Furniture, RoomScene } from './roomScene';
 
 /** How the room was set up in the Room step: drawing or photo, things taken out, furniture added. */
 export interface RoomPrepSaved { look: 'photo' | 'drawing'; hidden: number[]; furniture: Furniture[] }
@@ -19,6 +19,8 @@ export interface SavedRoom {
   cals: Calibration[];
   placed: Placed[];
   prep?: RoomPrepSaved;
+  /** What the photo server found in the photo, so reopening a room doesn't wait for it again. */
+  scene?: RoomScene;
 }
 export type RoomSummary = Pick<SavedRoom, 'id' | 'name' | 'updatedAt' | 'thumb'> & { pieces: number };
 
@@ -78,7 +80,7 @@ async function thumbnail(photo: Blob, side = 320): Promise<Blob> {
 // Re-reading the same object URL on every autosave is wasteful; remember the blob per URL.
 const blobs = new Map<string, Promise<{ photo: Blob; thumb: Blob }>>();
 
-export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; cals: Calibration[]; placed: Placed[]; prep?: RoomPrepSaved }) {
+export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; cals: Calibration[]; placed: Placed[]; prep?: RoomPrepSaved; scene?: RoomScene }) {
   let b = blobs.get(r.room.src);
   if (!b) {
     b = fetch(r.room.src)
@@ -98,6 +100,7 @@ export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; c
     cals: r.cals,
     placed: r.placed,
     prep: r.prep,
+    scene: r.scene,
   };
   await tx('readwrite', (s) => s.put(rec));
 }
