@@ -20,3 +20,8 @@ begin
 end $$;
 revoke all on function public.admin_set_kind(text, text) from public, anon;
 grant execute on function public.admin_set_kind(text, text) to authenticated;
+
+-- "auto": the sync set the type because the listing made it clear.
+alter table public.products drop constraint if exists products_kind_status_check;
+alter table public.products add constraint products_kind_status_check
+  check (kind_status = any (array['guess', 'auto', 'confirmed']));
