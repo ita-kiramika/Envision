@@ -23,6 +23,8 @@ interface Props {
   /** What to show: the drawing (without the added furniture, which is drawn live on top) or the photo. */
   picture: RoomPhoto;
   look: 'photo' | 'drawing';
+  /** Whether the clean drawing can be chosen at all. */
+  canDraw?: boolean;
   onLook: (l: 'photo' | 'drawing') => void;
   drawingBusy: boolean;
   scene: RoomScene | null;
@@ -121,7 +123,9 @@ export function RoomPrep(p: Props) {
     p.sceneState === 'loading'
       ? 'Finding the things in your room…'
       : p.sceneState === 'failed'
-        ? "We couldn't pick out the things in your room this time. You can still use the drawing or your photo, and circle anything you'd like gone."
+        ? p.canDraw
+          ? "We couldn't pick out the things in your room this time. You can still use the drawing or your photo, and circle anything you'd like gone."
+          : "We couldn't pick out the things in your room this time. You can still circle anything you'd like gone."
         : null;
 
   return (
@@ -211,6 +215,7 @@ export function RoomPrep(p: Props) {
       </section>
 
       <aside className="side">
+        {p.canDraw && (
         <div className="card">
           <h2>Get your room ready</h2>
           <fieldset className="look-pick">
@@ -231,6 +236,7 @@ export function RoomPrep(p: Props) {
             </label>
           </fieldset>
         </div>
+        )}
 
         <div className="card">
           <h2>Tidy up</h2>

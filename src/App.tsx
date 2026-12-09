@@ -47,6 +47,15 @@ const ROOM_STEP = (() => {
     return true;
   }
 })();
+// The clean drawing of the photo is switched off for now (it wasn't good enough). ?drawing=on brings
+// it back for a visit, for testing.
+const DRAWING_ON = (() => {
+  try {
+    return new URLSearchParams(location.search).get('drawing') === 'on';
+  } catch {
+    return false;
+  }
+})();
 const roomName = () => `My room, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 const LOGO_FALLBACK = 'https://static.wixstatic.com/media/bbfa42_64b63bde59744a53b78af9cc38e30f54~mv2.png/v1/fit/w_192,h_192,q_90/logo.png';
 
@@ -162,7 +171,7 @@ export default function App() {
   const base = history[0] ?? null;
   const sameSize = !!base && !!room && base.width === room.width && base.height === room.height;
   useEffect(() => {
-    if (look !== 'drawing' || !base || drawing?.of === base.src) return;
+    if (!DRAWING_ON || look !== 'drawing' || !base || drawing?.of === base.src) return;
     let live = true;
     setDrawingErr(false);
     drawingInBrowser(base).then(
@@ -214,7 +223,7 @@ export default function App() {
   const sceneState: SceneState = !AI_URL ? 'off' : sceneData ? 'ready' : base && scene?.of === base.src && scene.failed ? 'failed' : 'loading';
   const ppiFor = (x: number, y: number) =>
     ppiForPiece(depthMap, x, y, cals) ?? ppiAt(y, labeled(cals)) ?? (room ? guessPpi(sceneData, x, room.width, room.height) : 1);
-  const useDrawing = look === 'drawing' && sameSize && !isSample;
+  const useDrawing = DRAWING_ON && look === 'drawing' && sameSize && !isSample;
   // The drawing with things taken out and furniture added. In the Room step the furniture is drawn
   // live on top instead, so it can be dragged smoothly.
   const withFurniture = step !== 'room';
@@ -521,6 +530,7 @@ export default function App() {
           room={room}
           picture={shown!}
           look={useDrawing ? 'drawing' : 'photo'}
+          canDraw={DRAWING_ON && sameSize}
           onLook={(l) => {
             setLook(l);
             track('drawing_view', null, { on: l === 'drawing' });
@@ -626,7 +636,7 @@ export default function App() {
                   setActiveCal(null);
                   if (isSample || !ROOM_STEP) return setStep('place');
                   // First time here: start with the clean drawing when the photo server can draw the room.
-                  if (!prepSeen.current && sceneState !== 'failed' && sceneState !== 'off' && sameSize) setLook('drawing');
+                  if (DRAWING_ON && !prepSeen.current && sceneState !== 'failed' && sceneState !== 'off' && sameSize) setLook('drawing');
                   prepSeen.current = true;
                   setStep('room');
                 }}
@@ -686,7 +696,7 @@ export default function App() {
                   <p className="note small">Your room is saved on this device, so you can come back to it later.</p>
                   <div className="row wrapgap">
                     <button className="link" onClick={() => setStep(ROOM_STEP && !isSample ? 'room' : 'touchup')}>
-                      {ROOM_STEP && !isSample ? 'Tidy up or redraw your room' : 'Clean up photo'}
+                      {ROOM_STEP && !isSample ? DRAWING_ON ? 'Tidy up or redraw your room' : 'Tidy up your room' : 'Clean up photo'}
                     </button>
                     <button className="link" onClick={() => setStep('scale')}>
                       Redo measurement

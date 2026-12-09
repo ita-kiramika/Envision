@@ -41,12 +41,9 @@ function RoomPic() {
       <rect x="0" y="0" width="120" height="90" rx="8" fill={wall} />
       <rect x="0" y="66" width="120" height="24" fill={wood} opacity="0.55" />
       <rect x="0" y="64" width="120" height="3" fill="#fff" />
-      <path d="M14 64 L14 46 Q14 40 20 40 L52 40 Q58 40 58 46 L58 64 Z" fill="none" stroke={ink} strokeWidth="2" strokeDasharray="5 4" opacity="0.6" />
-      <circle cx="58" cy="38" r="9" fill="#fff" stroke={olive} strokeWidth="2" />
-      <path d="M53.5 38 h9" stroke={olive} strokeWidth="2.5" strokeLinecap="round" />
-      <rect x="72" y="46" width="36" height="4" fill={ink} />
-      <rect x="74" y="50" width="3" height="16" fill={ink} />
-      <rect x="103" y="50" width="3" height="16" fill={ink} />
+      <path d="M30 64 L30 46 Q30 40 36 40 L84 40 Q90 40 90 46 L90 64 Z" fill="none" stroke={ink} strokeWidth="2" strokeDasharray="5 4" opacity="0.6" />
+      <circle cx="90" cy="38" r="9" fill="#fff" stroke={olive} strokeWidth="2" />
+      <path d="M85.5 38 h9" stroke={olive} strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -69,7 +66,7 @@ function PlacePic() {
 const STEPS = [
   { pic: <PhotoPic />, text: 'Take a photo of your wall, shelf or table.' },
   { pic: <MeasurePic />, text: 'Measure one thing you can see, like a door.' },
-  { pic: <RoomPic />, text: 'Tidy up: take things out and add a table or shelf.' },
+  { pic: <RoomPic />, text: 'Tidy up: take out anything you won\'t keep.' },
   { pic: <PlacePic />, text: 'Place our pieces at their true size.' },
 ];
 
