@@ -3,6 +3,7 @@ import type { Calibration, Placed, Product, RoomPhoto } from './lib/types';
 import { Stage } from './components/Stage';
 import { Uploader } from './components/Uploader';
 import { TouchUp, type Area } from './components/TouchUp';
+import { RoomPrep, type SceneState } from './components/RoomPrep';
 import { CalibratePanel } from './components/CalibratePanel';
 import { HowItWorks } from './components/HowItWorks';
 import { ProductTray } from './components/ProductTray';
@@ -15,24 +16,36 @@ import { ppiForPiece, type DepthMap } from './lib/depth';
 import { drawingInBrowser } from './lib/drawing';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
-import { AI_URL, fetchDepth, fetchProducts } from './lib/api';
+import { AI_URL, fetchDepth, fetchProducts, fetchScene, removeMarked } from './lib/api';
+import { composeRoom, removalMask } from './lib/roomDrawing';
+import { furnitureSurfaces, guessPpi, mainTop, type Furniture, type RoomScene } from './lib/roomScene';
 import { arWay, openInRoom } from './lib/ar';
 import { shopLink } from './lib/shopLink';
 import { SavedNudge } from './components/SavedNudge';
-import { labeled, pieceSizePx } from './lib/scale';
+import { labeled, pieceSizePx, ppiAt } from './lib/scale';
 import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/placement';
 import { estimateWallAngle, photoGray } from './lib/perspective';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
 
-type Step = 'photo' | 'touchup' | 'scale' | 'place';
-// Cleaning up the photo ('touchup') is optional, so it isn't a numbered step: it opens from a button.
+type Step = 'photo' | 'touchup' | 'scale' | 'room' | 'place';
+// Circling and describing a change ('touchup') is optional, so it isn't a numbered step: it opens from a button.
 const STEPS: { id: Step; label: string; short: string }[] = [
   { id: 'photo', label: 'Photo', short: 'Photo' },
   { id: 'scale', label: 'Measure', short: 'Measure' },
+  { id: 'room', label: 'Your room', short: 'Room' },
   { id: 'place', label: 'Pieces', short: 'Pieces' },
 ];
 const uid = () => Math.random().toString(36).slice(2, 10);
+// The Room step is being tried out first with ?room=new (remembered for the visit).
+const ROOM_STEP = (() => {
+  try {
+    if (new URLSearchParams(location.search).get('room') === 'new') sessionStorage.setItem('envision-room-step', '1');
+    return sessionStorage.getItem('envision-room-step') === '1';
+  } catch {
+    return false;
+  }
+})();
 const roomName = () => `My room, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 const LOGO_FALLBACK = 'https://static.wixstatic.com/media/bbfa42_64b63bde59744a53b78af9cc38e30f54~mv2.png/v1/fit/w_192,h_192,q_90/logo.png';
 
@@ -65,7 +78,18 @@ export default function App() {
   const [look, setLook] = useState<'photo' | 'drawing'>('photo');
   const [drawing, setDrawing] = useState<{ of: string; photo: RoomPhoto } | null>(null);
   const [drawingErr, setDrawingErr] = useState(false);
+  /** What the photo server found in the room: the empty room and an outline for each thing. */
+  const [scene, setScene] = useState<{ of: string; data: RoomScene | null; failed?: boolean } | null>(null);
+  /** Things taken out of the drawing (by id), and furniture added to it. */
+  const [hidden, setHidden] = useState<number[]>([]);
+  const [furniture, setFurniture] = useState<Furniture[]>([]);
+  /** Things taken out of the photo itself, one entry per change, matching the photo history. */
+  const [photoEdits, setPhotoEdits] = useState<{ src: string; ids: number[] }[]>([]);
+  const [prepBusy, setPrepBusy] = useState<string | null>(null);
+  const [prepErr, setPrepErr] = useState<string | null>(null);
+  const [composed, setComposed] = useState<{ key: string; photo: RoomPhoto } | null>(null);
   const name = useRef(roomName());
+  const prepSeen = useRef(false);
 
   useEffect(() => {
     trackVisit();
@@ -99,12 +123,12 @@ export default function App() {
     if (!room || !roomId || !roomsSupported()) return;
     setSaved('saving');
     const t = setTimeout(() => {
-      saveRoom({ id: roomId, name: name.current, room, cals, placed })
+      saveRoom({ id: roomId, name: name.current, room, cals, placed, prep: { look, hidden: photoEdits.length ? [] : hidden, furniture } })
         .then(() => setSaved('saved'))
         .catch(() => setSaved('idle'));
     }, 700);
     return () => clearTimeout(t);
-  }, [room, roomId, cals, placed]);
+  }, [room, roomId, cals, placed, look, hidden, furniture, photoEdits.length]);
 
   useEffect(() => setLive(room ? step : 'photo', placed.length), [step, room, placed.length]);
 
@@ -126,17 +150,20 @@ export default function App() {
     ? placedProducts.reduce((s, p) => s + (parsePrice(p.price) ?? 0) * placed.filter((x) => x.productId === p.id).length, 0)
     : null;
 
-  // Make the drawing when it's asked for, and again if the photo changes (after Clean up photo).
+  // The drawing is made from the first photo, so taking things out of the drawing never depends on
+  // changes made to the photo itself. A photo whose size changed (rare) stays a photo.
+  const base = history[0] ?? null;
+  const sameSize = !!base && !!room && base.width === room.width && base.height === room.height;
   useEffect(() => {
-    if (look !== 'drawing' || !room || drawing?.of === room.src) return;
+    if (look !== 'drawing' || !base || drawing?.of === base.src) return;
     let live = true;
     setDrawingErr(false);
-    drawingInBrowser(room).then(
+    drawingInBrowser(base).then(
       (photo) => {
         if (!live) return URL.revokeObjectURL(photo.src);
         setDrawing((old) => {
           if (old) URL.revokeObjectURL(old.photo.src);
-          return { of: room.src, photo };
+          return { of: base.src, photo };
         });
       },
       () => live && (setDrawingErr(true), setLook('photo')),
@@ -144,7 +171,21 @@ export default function App() {
     return () => {
       live = false;
     };
-  }, [look, room, drawing]);
+  }, [look, base, drawing]);
+  // Ask the photo server what's in the room as soon as there's a photo, so it's ready by the Room step.
+  useEffect(() => {
+    if (!base || !AI_URL || spots || name.current.startsWith('Sample ') || scene?.of === base.src) return;
+    let live = true;
+    const src = base.src;
+    setScene({ of: src, data: null });
+    fetchScene(base).then(
+      (data) => live && setScene({ of: src, data }),
+      () => live && setScene({ of: src, data: null, failed: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [base, spots, scene]);
   // How far each part of the photo is, so pieces shrink as they move back (own photos only;
   // sample rooms carry their own measured spots). Until it comes back, sizes use the measurement alone.
   const [depth, setDepth] = useState<{ of: string; map: DepthMap } | null>(null);
@@ -162,8 +203,42 @@ export default function App() {
   }, [room, spots, depth]);
   const depthMap = room && depth?.of === room.src ? depth.map : null;
   const isSample = !!spots || name.current.startsWith('Sample ');
-  const drawingReady = !!room && drawing?.of === room.src;
-  const shown = room && look === 'drawing' && drawingReady ? drawing!.photo : room;
+  const drawingReady = !!base && drawing?.of === base.src;
+  const sceneData = base && scene?.of === base.src ? scene.data : null;
+  const sceneState: SceneState = !AI_URL ? 'off' : sceneData ? 'ready' : base && scene?.of === base.src && scene.failed ? 'failed' : 'loading';
+  const ppiFor = (x: number, y: number) =>
+    ppiForPiece(depthMap, x, y, cals) ?? ppiAt(y, labeled(cals)) ?? (room ? guessPpi(sceneData, x, room.width, room.height) : 1);
+  const useDrawing = look === 'drawing' && sameSize && !isSample;
+  // The drawing with things taken out and furniture added. In the Room step the furniture is drawn
+  // live on top instead, so it can be dragged smoothly.
+  const withFurniture = step !== 'room';
+  const composeKey = useDrawing && drawingReady && sceneState !== 'loading'
+    ? JSON.stringify([base!.src, sceneState, hidden, withFurniture ? furniture : 0, withFurniture ? labeled(cals) : 0, !!depthMap])
+    : null;
+  useEffect(() => {
+    if (!composeKey || composed?.key === composeKey || !room) return;
+    let live = true;
+    const t = setTimeout(() => {
+      composeRoom({ room, scene: sceneData, drawn: drawing!.photo, hidden: new Set(hidden), furniture, ppiFor, skipFurniture: !withFurniture }).then(
+        (photo) => {
+          if (!live) return URL.revokeObjectURL(photo.src);
+          setComposed((old) => {
+            if (old) setTimeout(() => URL.revokeObjectURL(old.photo.src), 2000);
+            return { key: composeKey, photo };
+          });
+        },
+        () => {},
+      );
+    }, 60);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [composeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = room && useDrawing ? (composed && composed.key === composeKey ? composed.photo : composed?.photo ?? (drawingReady ? drawing!.photo : room)) : room;
+  const photoOut = photoEdits.filter((e) => history.some((r) => r.src === e.src)).flatMap((e) => e.ids);
+  const lastEdit = photoEdits.length && room && photoEdits[photoEdits.length - 1].src === room.src ? photoEdits[photoEdits.length - 1] : null;
+  const furnTops = useDrawing ? furnitureSurfaces(furniture, ppiFor) : [];
 
   // A small grey copy of the photo, for finding table and shelf tops.
   const gray = useRef<{ src: string; data: Uint8ClampedArray; w: number; h: number } | null>(null);
@@ -188,8 +263,11 @@ export default function App() {
     const spot = spots?.[wall ? 'wall' : 'surface'];
     let y = last ? last.y : spot ? spot.y : room.height * (wall ? 0.32 : 0.62);
     let x = last ? last.x : spot ? spot.x : room.width / 2;
-    // The first tabletop piece stands on the table or shelf top in the middle of the photo, when there is one.
-    if (!wall && !last && !spot) y = pickSurface(surfacesNear(room.width / 2, room.width * 0.15, [0.35, 0.92])) ?? y;
+    // The first tabletop piece stands on furniture they added to the drawing, or else on the table or
+    // shelf top in the middle of the photo, when there is one.
+    const top = !wall && !last && !spot && useDrawing ? mainTop(furniture, ppiFor) : null;
+    if (top) ({ x, y } = top);
+    else if (!wall && !last && !spot) y = pickSurface(surfacesNear(room.width / 2, room.width * 0.15, [0.35, 0.92])) ?? y;
     // Then the nearest empty spot along that line, so pieces never land on top of each other.
     const size = sizeOf({ productId, x, y, nudge: 0 });
     if (size) {
@@ -224,7 +302,10 @@ export default function App() {
     const q = placed.find((p) => p.uid === id);
     if (!q || !room || byId.get(q.productId)?.kind === 'wall') return;
     const s = sizeOf(q);
-    const lines = surfacesNear(q.x, Math.max(room.width * 0.03, (s?.w ?? 0) / 2)).map((l) => l.y);
+    const lines = [
+      ...surfacesNear(q.x, Math.max(room.width * 0.03, (s?.w ?? 0) / 2)).map((l) => l.y),
+      ...furnTops.filter((t) => q.x >= t.x0 && q.x <= t.x1).map((t) => t.y),
+    ];
     const y = snapToLine(q.y, lines, room.height * 0.03);
     if (y !== q.y) setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, y } : p)));
   };
@@ -270,6 +351,17 @@ export default function App() {
     setSpots(null);
     setSaved('idle');
     setLook('photo');
+    setScene(null);
+    setHidden([]);
+    setFurniture([]);
+    setPhotoEdits([]);
+    setPrepBusy(null);
+    setPrepErr(null);
+    prepSeen.current = false;
+    setComposed((old) => {
+      if (old) URL.revokeObjectURL(old.photo.src);
+      return null;
+    });
     setDrawing((old) => {
       if (old) URL.revokeObjectURL(old.photo.src);
       return null;
@@ -285,11 +377,37 @@ export default function App() {
     setCals(r.cals);
     setPlaced(r.placed);
     setRoomId(r.id);
+    if (r.prep) {
+      setLook(r.prep.look);
+      setHidden(r.prep.hidden);
+      setFurniture(r.prep.furniture);
+      prepSeen.current = true;
+    }
     track('room_reopened');
     setStep(labeled(r.cals).length ? 'place' : 'scale');
   };
 
-  const stepIdx = step === 'touchup' ? 0 : STEPS.findIndex((s) => s.id === step);
+  const steps = isSample || !ROOM_STEP ? STEPS.filter((s) => s.id !== 'room') : STEPS;
+  const stepIdx = step === 'touchup' ? 0 : steps.findIndex((s) => s.id === step);
+
+  /** Take things out of the photo itself (a few seconds on the photo server). */
+  const takeOutOfPhoto = async (ids: number[]) => {
+    if (!room || !sceneData) return;
+    const names = sceneData.objects.filter((o) => ids.includes(o.id)).map((o) => o.name.toLowerCase());
+    setPrepErr(null);
+    setPrepBusy(`Taking out the ${names.join(' and ')}…`);
+    try {
+      const mask = await removalMask(sceneData, ids, room.width, room.height);
+      const next = await removeMarked(room, mask);
+      setHistory((h) => [...h, next]);
+      setPhotoEdits((l) => [...l, { src: next.src, ids }]);
+      track('tidy_up', null, { look: 'photo', count: ids.length });
+    } catch (e) {
+      setPrepErr(e instanceof Error ? e.message : 'That didn\'t work. Please try again.');
+    } finally {
+      setPrepBusy(null);
+    }
+  };
   const detailProduct = details ? byId.get(details) : undefined;
 
   return (
@@ -319,10 +437,10 @@ export default function App() {
         <p>Add a photo of your wall, shelf or table, then place our pieces at their true size. Want a second opinion? Book a live consult.</p>
         {room && (
           <ol className="steps" aria-label="Progress">
-            {STEPS.map((s, i) => (
+            {steps.map((s, i) => (
               <li key={s.id} className={i === stepIdx ? 'on' : i < stepIdx ? 'done' : ''} aria-current={i === stepIdx ? 'step' : undefined}>
                 <button
-                  disabled={i > stepIdx && !(s.id === 'place' && labeled(cals).length) && !(s.id === 'scale' && room)}
+                  disabled={i > stepIdx && !((s.id === 'place' || s.id === 'room') && labeled(cals).length) && !(s.id === 'scale' && room)}
                   onClick={() => (s.id === 'photo' ? (reset(), setStep('photo')) : setStep(s.id))}
                 >
                   {i + 1}. <span className="long">{s.label}</span>
@@ -380,31 +498,52 @@ export default function App() {
             }
           }}
           onUndo={() => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h))}
-          doneLabel={labeled(cals).length ? 'Back to your pieces' : 'Next: measure'}
-          onDone={() => setStep(labeled(cals).length ? 'place' : 'scale')}
+          doneLabel={labeled(cals).length ? 'Back to your room' : 'Next: measure'}
+          onDone={() => setStep(labeled(cals).length ? 'room' : 'scale')}
           areas={areas}
           setAreas={setAreas}
+        />
+      ) : step === 'room' ? (
+        <RoomPrep
+          room={room}
+          picture={shown!}
+          look={useDrawing ? 'drawing' : 'photo'}
+          onLook={(l) => {
+            setLook(l);
+            track('drawing_view', null, { on: l === 'drawing' });
+          }}
+          drawingBusy={useDrawing && (!drawingReady || sceneState === 'loading' || composed?.key !== composeKey)}
+          scene={sameSize ? sceneData : null}
+          sceneState={sameSize ? sceneState : 'failed'}
+          hidden={hidden}
+          setHidden={(ids) => {
+            setHidden(ids);
+            track('tidy_up', null, { look: 'drawing', count: ids.length });
+          }}
+          photoOut={photoOut}
+          lastPhotoOut={lastEdit?.ids ?? null}
+          onTakeOutPhoto={takeOutOfPhoto}
+          onUndoPhoto={() => {
+            if (!lastEdit) return;
+            setHistory((h) => h.slice(0, -1));
+            setPhotoEdits((l) => l.slice(0, -1));
+          }}
+          busy={prepBusy}
+          error={prepErr ?? (drawingErr ? "The drawing didn't work on this photo, so here's your photo." : null)}
+          furniture={furniture}
+          setFurniture={setFurniture}
+          ppiFor={ppiFor}
+          onTouchUp={() => setStep('touchup')}
+          onDone={() => {
+            track('room_ready', null, { look: useDrawing ? 'drawing' : 'photo', out: useDrawing ? hidden.length : photoOut.length, furniture: useDrawing ? furniture.length : 0 });
+            setStep('place');
+          }}
         />
       ) : (
         <main className="wrap">
           <section className="stage">
-            {!isSample && (
-              <button
-                className="look-toggle"
-                aria-pressed={look === 'drawing'}
-                disabled={look === 'drawing' && !drawingReady}
-                onClick={() => {
-                  const next = look === 'photo' ? 'drawing' : 'photo';
-                  setLook(next);
-                  track('drawing_view', null, { on: next === 'drawing' });
-                }}
-              >
-                {look === 'drawing' ? (drawingReady ? 'Show my photo' : 'Drawing…') : 'Show as a drawing'}
-              </button>
-            )}
-            {drawingErr && <p className="note small look-err">The drawing didn't work on this photo, so here's your photo.</p>}
             <Stage
-              room={shown!}
+              room={step === 'scale' ? room : shown!}
               mode={step === 'scale' ? 'calibrate' : 'arrange'}
               calibrations={step === 'scale' ? cals : labeled(cals)}
               depth={step === 'scale' ? null : depthMap}
@@ -460,7 +599,11 @@ export default function App() {
                   track('measured', null, { lines: labeled(cals).length });
                   setCals((l) => labeled(l));
                   setActiveCal(null);
-                  setStep('place');
+                  if (isSample || !ROOM_STEP) return setStep('place');
+                  // First time here: start with the clean drawing when the photo server can draw the room.
+                  if (!prepSeen.current && sceneState !== 'failed' && sceneState !== 'off' && sameSize) setLook('drawing');
+                  prepSeen.current = true;
+                  setStep('room');
                 }}
               />
             ) : (
@@ -517,8 +660,8 @@ export default function App() {
                   </div>
                   <p className="note small">Your room is saved on this device, so you can come back to it later.</p>
                   <div className="row wrapgap">
-                    <button className="link" onClick={() => setStep('touchup')}>
-                      Clean up photo
+                    <button className="link" onClick={() => setStep(ROOM_STEP && !isSample ? 'room' : 'touchup')}>
+                      {ROOM_STEP && !isSample ? 'Tidy up or redraw your room' : 'Clean up photo'}
                     </button>
                     <button className="link" onClick={() => setStep('scale')}>
                       Redo measurement
