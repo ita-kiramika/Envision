@@ -59,9 +59,14 @@ export default function App() {
       .then(async (list) => {
         const wanted = initialProductIds();
         setProducts([...list.filter((p) => wanted.includes(p.id)), ...list.filter((p) => !wanted.includes(p.id))]);
+        // Shapes come with the catalog, so the full cutouts load only for pieces placed in the photo.
         const a: Record<string, number> = {};
+        for (const p of list) if (p.aspect) a[p.id] = p.aspect;
+        setAspects(a);
+        const unknown = list.filter((p) => !p.aspect);
+        if (!unknown.length) return;
         await Promise.all(
-          list.map(async (p) => {
+          unknown.map(async (p) => {
             try {
               const img = await loadImage(p.cutout);
               a[p.id] = img.naturalWidth / img.naturalHeight;
@@ -70,7 +75,7 @@ export default function App() {
             }
           }),
         );
-        setAspects(a);
+        setAspects({ ...a });
       })
       .catch(() => setLoadErr('We could not load the pieces. Please refresh the page.'));
   }, []);

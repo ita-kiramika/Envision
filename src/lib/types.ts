@@ -11,6 +11,10 @@ export interface Product {
   price?: string;
   /** Transparent cutout (webp/png), cropped tight to the piece. */
   cutout: string;
+  /** Small copy of the cutout (about 240 px) for the list of pieces. */
+  thumb?: string;
+  /** Cutout width / height, known before the image loads. */
+  aspect?: number;
   url: string;
   /** 'object' stands on a surface (anchored at its base); 'wall' hangs (anchored at its centre). */
   kind?: 'object' | 'wall';

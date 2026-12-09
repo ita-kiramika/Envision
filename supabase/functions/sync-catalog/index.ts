@@ -1,6 +1,6 @@
 // Keeps the planner's catalog equal to what's for sale on the store.
 //
-// Runs hourly (pg_cron) and on demand. Three jobs:
+// Runs hourly (pg_cron) and on demand. Four jobs:
 //   1. catalog: read every product from the store (Wix today), update name/artist/price/link/photo
 //      and availability, read sizes from the description. Pieces that sold out, were hidden or
 //      were deleted are marked unavailable, never deleted. Sizes and types Kiramika has
@@ -12,6 +12,8 @@
 //      background removal (AI_URL) when it is configured.
 //   3. aspects: record each cutout's width / height so the planner can size pieces without
 //      downloading every image first.
+//   4. thumbs: a small copy of each cutout (240 px) for the list of pieces, so the planner
+//      doesn't download every full-size cutout just to show the list. Remade when the cutout changes.
 //
 // Store adapter: fetchStoreProducts() is the only Wix-specific part. Swap it when the store moves.
 // Auth: header x-sync-secret must match private.app_settings('sync_secret').
@@ -32,6 +34,7 @@ interface StoreProduct {
   description: string;
 }
 
+const APP_URL = Deno.env.get("APP_URL") ?? "https://envision.kiramika.com/";
 const WIX_SITE_ID = Deno.env.get("WIX_SITE_ID") ?? "c7b6fbff-5919-4f18-8196-e626ab9010df";
 
 async function fetchStoreProducts(): Promise<StoreProduct[]> {
@@ -238,6 +241,62 @@ async function fillAspects(db: SupabaseClient, limit: number) {
   return { aspectsFilled: filled, aspectsUnreadable: unreadable };
 }
 
+/** Small copies of the cutouts for the list of pieces. thumb_src remembers which cutout each was made from. */
+async function makeThumbs(db: SupabaseClient, limit: number) {
+  const { data: rows } = await db.from("products").select("id,cutout_url,thumb_src").not("cutout_url", "is", null);
+  const todo = (rows ?? []).filter((r) => r.thumb_src !== r.cutout_url).slice(0, limit);
+  if (!todo.length) return { thumbsMade: 0, thumbsLeft: 0 };
+  // Loaded here, so a problem with the image libraries can't stop the catalog sync.
+  // ImageScript resizes and writes WEBP but can't read it; jSquash's WEBP decoder reads the cutouts.
+  const { Image } = await import("https://deno.land/x/imagescript@1.3.0/mod.ts");
+  const webp = await import("https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/decode.js");
+  const g = globalThis as unknown as { ImageData?: unknown };
+  g.ImageData ??= class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} };
+  const wasm = await fetch("https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/codec/dec/webp_dec.wasm");
+  await webp.init(await WebAssembly.compile(await wasm.arrayBuffer()));
+  const decode = async (bytes: Uint8Array) => {
+    if (bytes[8] === 0x57 && bytes[9] === 0x45) { // "WEBP"
+      const d = await webp.default(bytes.buffer as ArrayBuffer) as { data: Uint8ClampedArray; width: number; height: number };
+      const img = new Image(d.width, d.height);
+      img.bitmap.set(d.data);
+      return img;
+    }
+    return await Image.decode(bytes);
+  };
+  let made = 0, failed = 0;
+  const errors: string[] = [];
+  for (const p of todo) {
+    try {
+      // A few early cutouts live in the app itself ("products/x.webp"), not in storage.
+      const r = await fetch(new URL(p.cutout_url as string, APP_URL));
+      if (!r.ok) throw new Error(`image ${r.status}`);
+      const img = await decode(new Uint8Array(await r.arrayBuffer()));
+      const max = 240;
+      if (img.width > max || img.height > max) {
+        if (img.width >= img.height) img.resize(max, Image.RESIZE_AUTO);
+        else img.resize(Image.RESIZE_AUTO, max);
+      }
+      let bytes: Uint8Array, type = "image/webp", ext = "webp";
+      try {
+        bytes = await img.encodeWEBP(82);
+      } catch (_e) {
+        bytes = await img.encode(3); type = "image/png"; ext = "png";
+      }
+      const path = `thumbs/${storageKey(p.id)}.${ext}`;
+      const up = await db.storage.from("product-cutouts").upload(path, bytes, { contentType: type, upsert: true });
+      if (up.error) throw up.error;
+      const url = db.storage.from("product-cutouts").getPublicUrl(path).data.publicUrl + `?v=${Date.now()}`;
+      await db.from("products").update({ thumb_url: url, thumb_src: p.cutout_url }).eq("id", p.id);
+      made++;
+    } catch (e) {
+      failed++;
+      if (errors.length < 3) errors.push(String(e).slice(0, 160));
+    }
+  }
+  const left = (rows ?? []).filter((r) => r.thumb_src !== r.cutout_url).length - made;
+  return { thumbsMade: made, thumbsFailed: failed, thumbsLeft: left, ...(errors.length ? { thumbErrors: errors } : {}) };
+}
+
 Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: ok } = await db.rpc("check_sync_secret", { s: req.headers.get("x-sync-secret") ?? "" });
@@ -255,6 +314,7 @@ Deno.serve(async (req) => {
     if (job === "all" || job === "catalog") Object.assign(result, await syncCatalog(db));
     if (job === "all" || job === "cutouts") Object.assign(result, await makeCutouts(db, limit, onlyId));
     if (job === "all" || job === "aspects") Object.assign(result, await fillAspects(db, job === "aspects" ? 200 : 40));
+    if (job === "all" || job === "thumbs") Object.assign(result, await makeThumbs(db, job === "thumbs" ? limit : 4));
     return Response.json({ ok: true, ...result });
   } catch (e) {
     return Response.json({ ok: false, error: String(e), ...result }, { status: 500 });

@@ -35,7 +35,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
       {sel && selProduct && (
         <div className="selected" id="selected-piece">
           <div className="sel-head">
-            <img src={selProduct.cutout} alt="" />
+            <img src={selProduct.thumb ?? selProduct.cutout} alt="" decoding="async" />
             <div>
               <b>{selProduct.name}</b>
               <small>
@@ -112,7 +112,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
           const count = placed.filter((x) => x.productId === p.id).length;
           return (
             <li key={p.id}>
-              <img src={p.cutout} alt="" />
+              <img src={p.thumb ?? p.cutout} alt="" loading="lazy" decoding="async" />
               <div>
                 <b>{p.name}</b>
                 <small>
