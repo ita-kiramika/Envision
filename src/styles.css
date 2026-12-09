@@ -313,7 +313,7 @@ textarea { resize: vertical; }
 .prep-thing.out.hot { fill: rgba(85, 107, 47, 0.15); stroke: rgba(85, 107, 47, 0.75); }
 .prep-furniture { cursor: grab; outline: none; }
 .prep-furniture:active { cursor: grabbing; }
-.prep-furniture-box { fill: none; stroke: transparent; stroke-dasharray: 10 8; }
+.prep-furniture-box { fill: transparent; stroke: transparent; stroke-dasharray: 10 8; }
 .prep-furniture.on .prep-furniture-box, .prep-furniture:focus-visible .prep-furniture-box { stroke: var(--olive); }
 .prep-shadow { fill: rgba(0, 0, 0, 0.16); }
 .prep-busy { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(60, 44, 25, 0.86); color: var(--cream); padding: 10px 18px; border-radius: 999px; font-size: 15.5px; }
