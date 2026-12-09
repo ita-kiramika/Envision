@@ -161,12 +161,18 @@ async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
         // Wall art: the photo tool finds the piece (often shown hanging in a room) and straightens it.
         // Tabletop pieces: background removal.
         const aspect = p.kind === "wall" && p.height_in && p.width_in ? Number(p.width_in) / Number(p.height_in) : null;
-        const r = await fetch(`${aiUrl}/api/cutout`, {
+        const ask = () => fetch(`${aiUrl}/api/cutout`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           // boxes: Kiramika marked the piece in the photo, so only what's inside is cut out.
           body: JSON.stringify({ image_url: `${photo}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect, boxes }),
         });
+        // The photo tool is small: when it's busy or restarting, wait and ask once more.
+        let r = await ask().catch(() => null);
+        if (!r || r.status === 429 || r.status >= 500) {
+          await new Promise((ok) => setTimeout(ok, 20000));
+          r = await ask();
+        }
         if (!r.ok) throw new Error(`cutout ${r.status}`);
         bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
       } else {

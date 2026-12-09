@@ -13,6 +13,8 @@ _session = None
 _sam = None
 _lock = threading.Lock()
 _sam_lock = threading.Lock()
+# One SAM run at a time: several at once run the small server out of memory.
+_sam_run = threading.Lock()
 ALLOWED_HOSTS = {"static.wixstatic.com"}
 
 
@@ -108,19 +110,23 @@ def make_box_cutout(raw: bytes, boxes: list[list[float]], height: int = 900) -> 
     W, H = src.size
     rgb = np.array(src)
     union = np.zeros((H, W), bool)
+    rects = []
     for b in boxes[:8]:
         if len(b) != 4:
             raise ValueError("Each box needs four numbers.")
         l, t, r, btm = (min(1.0, max(0.0, float(v))) for v in b)
         if r - l < 0.02 or btm - t < 0.02:
             raise ValueError("A box is too small.")
-        x1, y1, x2, y2 = round(l * W), round(t * H), round(r * W), round(btm * H)
-        prompt = [{"type": "rectangle", "label": 1, "data": [x1, y1, x2, y2]}]
-        m = np.array(remove(src, session=_sam_session(), only_mask=True, sam_prompt=prompt)) > 128
-        pad_x, pad_y = round(0.03 * W), round(0.03 * H)
-        clip = np.zeros_like(m)
-        clip[max(0, y1 - pad_y) : y2 + pad_y, max(0, x1 - pad_x) : x2 + pad_x] = True
-        union |= binary_fill_holes(m & clip)
+        rects.append((round(l * W), round(t * H), round(r * W), round(btm * H)))
+    sam = _sam_session()
+    with _sam_run:
+        for x1, y1, x2, y2 in rects:
+            prompt = [{"type": "rectangle", "label": 1, "data": [x1, y1, x2, y2]}]
+            m = np.array(remove(src, session=sam, only_mask=True, sam_prompt=prompt)) > 128
+            pad_x, pad_y = round(0.03 * W), round(0.03 * H)
+            clip = np.zeros_like(m)
+            clip[max(0, y1 - pad_y) : y2 + pad_y, max(0, x1 - pad_x) : x2 + pad_x] = True
+            union |= binary_fill_holes(m & clip)
     if union.sum() < 0.002 * H * W:
         raise ValueError("No piece found inside the box.")
     a = (union * 255).astype(np.uint8)
