@@ -30,7 +30,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from pydantic import BaseModel
 
-from . import cutout, depth, generative, imaging
+from . import ar, cutout, depth, generative, imaging
 
 MAX_UPLOAD = 15 * 1024 * 1024
 MAX_SIDE = 2400
@@ -195,3 +195,23 @@ async def make_cutout(request: Request, body: CutoutIn):
     except ValueError as e:
         raise HTTPException(400, str(e))
     return Response(webp, media_type="image/webp", headers={"x-cutout": how})
+
+
+AR_TYPES = {"glb": "model/gltf-binary", "usdz": "model/vnd.usdz+zip"}
+
+
+@app.get("/api/ar/piece.{ext}")
+async def ar_piece(request: Request, ext: str, img: str, w: float, h: float, wall: int = 0, flat: int = 0):
+    """A piece as a true-size flat card for phone AR: .glb for Android, .usdz for iPhone."""
+    if ext not in AR_TYPES:
+        raise HTTPException(404, "Not found.")
+    _limit(request, per_minute=30)
+    try:
+        png = await run_in_threadpool(lambda: ar.texture_png(ar.fetch_cutout(img)))
+        build = ar.build_glb if ext == "glb" else ar.build_usdz
+        data = build(png, w, h, bool(wall), bool(flat) and not wall)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception:
+        raise HTTPException(502, "Couldn't load that piece.")
+    return Response(data, media_type=AR_TYPES[ext], headers={"cache-control": "public, max-age=86400"})

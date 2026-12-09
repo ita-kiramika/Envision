@@ -15,7 +15,8 @@ import { ppiForPiece, type DepthMap } from './lib/depth';
 import { drawingInBrowser } from './lib/drawing';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
-import { fetchDepth, fetchProducts } from './lib/api';
+import { AI_URL, fetchDepth, fetchProducts } from './lib/api';
+import { arWay, openInRoom } from './lib/ar';
 import { shopLink } from './lib/shopLink';
 import { SavedNudge } from './components/SavedNudge';
 import { labeled, pieceSizePx } from './lib/scale';
@@ -108,6 +109,15 @@ export default function App() {
   useEffect(() => setLive(room ? step : 'photo', placed.length), [step, room, placed.length]);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const way = useMemo(() => (AI_URL ? arWay() : null), []);
+  const inRoom = way
+    ? (id: string) => {
+        const pr = byId.get(id);
+        if (!pr) return;
+        track('ar_open', id, { way });
+        openInRoom(way, AI_URL, pr, aspects[id] ?? 0.6);
+      }
+    : undefined;
   const placedProducts = useMemo(
     () => [...new Set(placed.map((p) => p.productId))].map((id) => byId.get(id)!).filter(Boolean),
     [placed, byId],
@@ -416,6 +426,7 @@ export default function App() {
                 setDetails(id);
                 track('details_opened', id, { from: 'photo' });
               }}
+              onInRoom={inRoom}
             />
             <div className="hint">
               {step === 'scale'

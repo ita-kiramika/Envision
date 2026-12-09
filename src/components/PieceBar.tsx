@@ -10,6 +10,8 @@ interface Props {
   onAutoAngle?: () => Promise<number | undefined>;
   onStraight?: () => void;
   onDetails?: () => void;
+  /** Phones with AR: see the piece at true size in the real room. */
+  onInRoom?: () => void;
   onRemove?: () => void;
   onClose: () => void;
 }
@@ -54,6 +56,12 @@ export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, r
         {p.onStraight && (
           <Tool label="Straight on" onClick={() => { setNote(''); p.onStraight!(); }}>
             <rect x="6" y="5" width="12" height="14" rx="1" />
+          </Tool>
+        )}
+        {p.onInRoom && (
+          <Tool label="In my room" onClick={p.onInRoom}>
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+            <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
           </Tool>
         )}
         {p.onDetails && (

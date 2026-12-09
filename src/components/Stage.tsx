@@ -33,6 +33,8 @@ interface Props {
   onAutoAngle?: (uid: string) => Promise<number | undefined>;
   onRemove?: (uid: string) => void;
   onDetails?: (productId: string) => void;
+  /** Open a piece at true size in the phone's AR viewer (only on phones that can). */
+  onInRoom?: (productId: string) => void;
 }
 
 type Grab =
@@ -366,6 +368,7 @@ export function Stage(p: Props) {
         onAutoAngle={selGeom.wall && p.onAutoAngle ? () => p.onAutoAngle!(sel.uid) : undefined}
         onStraight={selGeom.wall && p.onAngle && sel.angle ? () => p.onAngle!(sel.uid, 0) : undefined}
         onDetails={p.onDetails ? () => p.onDetails!(selGeom.prod.id) : undefined}
+        onInRoom={p.onInRoom ? () => p.onInRoom!(selGeom.prod.id) : undefined}
         onRemove={p.onRemove ? () => p.onRemove!(sel.uid) : undefined}
         onClose={() => p.onSelect(null)}
       />
