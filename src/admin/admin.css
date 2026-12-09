@@ -61,3 +61,18 @@
 .size-edit input { width: 72px; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 4px; }
 .size-edit select { padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 4px; }
 .size-edit small { flex-basis: 100%; }
+.fixpic { grid-column: 1 / -1; display: grid; gap: 10px; padding: 12px; background: var(--tint); border-radius: 6px; }
+.fixpic-photos { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.fixpic-photos button { flex: 0 0 auto; width: 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: #fff; cursor: pointer; overflow: hidden; }
+.fixpic-photos button[aria-pressed='true'] { border-color: var(--ink, #222); }
+.fixpic-photos img { width: 100%; height: 100%; object-fit: cover; }
+.fixpic-work { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 12px; align-items: start; }
+.fixpic-frame { position: relative; justify-self: start; touch-action: none; cursor: crosshair; user-select: none; line-height: 0; }
+.fixpic-frame img { max-width: 100%; max-height: 60vh; display: block; pointer-events: none; }
+.fixpic-box { position: absolute; border: 2px solid #e0533d; background: rgba(224, 83, 61, 0.12); pointer-events: none; }
+.fixpic-box.draft { border-style: dashed; }
+.fixpic-box span { position: absolute; top: -2px; left: -2px; background: #e0533d; color: #fff; font: 600 11px/16px system-ui; padding: 0 5px; }
+.fixpic-result { display: grid; gap: 4px; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px; padding: 8px; border-radius: 4px; line-height: 0; }
+.fixpic-result small { line-height: 1.3; color: var(--mute); }
+.fixpic-result img { max-width: 100%; max-height: 220px; object-fit: contain; }
+@media (max-width: 640px) { .fixpic-work { grid-template-columns: 1fr; } }

@@ -25,6 +25,7 @@ interface StoreProduct {
   price: string | null;
   url: string;
   imageUrl: string | null;
+  gallery: string[];
   available: boolean;
   description: string;
 }
@@ -38,7 +39,7 @@ async function fetchStoreProducts(): Promise<StoreProduct[]> {
   let cursor: string | undefined;
   for (let page = 0; page < 30; page++) {
     const body = {
-      fields: ["URL", "CURRENCY", "PLAIN_DESCRIPTION", "BREADCRUMBS_INFO"],
+      fields: ["URL", "CURRENCY", "PLAIN_DESCRIPTION", "BREADCRUMBS_INFO", "MEDIA_ITEMS_INFO"],
       query: cursor ? { cursorPaging: { limit: 100, cursor } } : { cursorPaging: { limit: 100 } },
     };
     const r = await fetch("https://www.wixapis.com/stores/v3/products/query", {
@@ -59,6 +60,9 @@ async function fetchStoreProducts(): Promise<StoreProduct[]> {
         price: p.actualPriceRange?.minValue?.formattedAmount ?? null,
         url,
         imageUrl: p.media?.main?.image?.url ?? null,
+        gallery: (p.media?.itemsInfo?.items ?? [])
+          .map((m: { image?: { url?: string } }) => m.image?.url)
+          .filter((u: string | undefined): u is string => !!u),
         available: p.visible === true && p.inventory?.availabilityStatus !== "OUT_OF_STOCK",
         description: (p.plainDescription ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim(),
       });
@@ -84,7 +88,10 @@ async function syncCatalog(db: SupabaseClient) {
     const dimsText = extractDimsText(p.description);
     const dims = parseDims(dimsText, kind);
     const keepDims = old?.dims_status === "confirmed";
-    const photoChanged = old && old.cutout_image_source !== p.imageUrl && old.cutout_status !== "manual";
+    // A photo Kiramika chose for the cutout stays chosen while it's still on the listing.
+    const keepChoice = !!old?.cutout_photo && p.gallery.includes(old.cutout_photo as string);
+    const source = keepChoice ? (old!.cutout_photo as string) : p.imageUrl;
+    const photoChanged = old && !["manual", "pending"].includes(old.cutout_status as string) && old.cutout_image_source !== source;
     return {
       id: (old?.id as string) ?? p.slug,
       source: "wix",
@@ -94,6 +101,9 @@ async function syncCatalog(db: SupabaseClient) {
       price: p.price,
       product_url: p.url,
       image_url: p.imageUrl,
+      gallery: p.gallery,
+      cutout_photo: keepChoice ? old!.cutout_photo : null,
+      cutout_boxes: keepChoice ? old!.cutout_boxes : null,
       available: p.available,
       active: (old?.active as boolean) ?? true,
       kind,
@@ -132,16 +142,19 @@ function storageKey(id: string): string {
   return `${base || "piece"}-${h.toString(36)}`;
 }
 
-async function makeCutouts(db: SupabaseClient, limit: number) {
+async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
   const aiUrl = Deno.env.get("AI_URL")?.replace(/\/$/, "");
-  // Only pieces whose type Kiramika has confirmed: a wrong guess makes a wrong cutout.
-  let q = db.from("products").select("id,kind,image_url,height_in,width_in")
-    .eq("available", true).eq("active", true).in("cutout_status", ["pending"]).not("image_url", "is", null)
-    .eq("kind_status", "confirmed");
+  let q = db.from("products").select("id,kind,image_url,height_in,width_in,cutout_photo,cutout_boxes")
+    .in("cutout_status", ["pending"]).not("image_url", "is", null);
+  if (onlyId) q = q.eq("id", onlyId); // asked for from admin
+  // Otherwise only pieces whose type Kiramika has confirmed: a wrong guess makes a wrong cutout.
+  else q = q.eq("available", true).eq("active", true).eq("kind_status", "confirmed");
   if (!aiUrl) q = q.eq("kind", "wall"); // without the photo tool, wall art uses the store photo as is
   const { data: todo } = await q.order("sort").limit(limit);
   let made = 0, skipped = 0, failed = 0;
   for (const p of todo ?? []) {
+    const photo = (p.cutout_photo as string | null) ?? p.image_url;
+    const boxes = Array.isArray(p.cutout_boxes) && p.cutout_boxes.length ? p.cutout_boxes : null;
     try {
       let bytes: Uint8Array, type: string, ext: string;
       if (aiUrl) {
@@ -151,13 +164,14 @@ async function makeCutouts(db: SupabaseClient, limit: number) {
         const r = await fetch(`${aiUrl}/api/cutout`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image_url: `${p.image_url}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect }),
+          // boxes: Kiramika marked the piece in the photo, so only what's inside is cut out.
+          body: JSON.stringify({ image_url: `${photo}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect, boxes }),
         });
         if (!r.ok) throw new Error(`cutout ${r.status}`);
         bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
       } else {
         // WEBP keeps transparency. (JPEG turned see-through backgrounds black.)
-        const r = await fetch(`${p.image_url}/v1/fit/w_1600,h_1600,q_90/file.webp`);
+        const r = await fetch(`${photo}/v1/fit/w_1600,h_1600,q_90/file.webp`);
         if (!r.ok) throw new Error(`image ${r.status}`);
         bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
       }
@@ -167,7 +181,7 @@ async function makeCutouts(db: SupabaseClient, limit: number) {
       const url = db.storage.from("product-cutouts").getPublicUrl(path).data.publicUrl + `?v=${Date.now()}`;
       const size = imageSize(bytes);
       await db.from("products").update({
-        cutout_url: url, cutout_status: "ready", cutout_image_source: p.image_url,
+        cutout_url: url, cutout_status: "ready", cutout_image_source: photo,
         cutout_aspect: size ? size.w / size.h : null,
       }).eq("id", p.id);
       made++;
@@ -207,11 +221,16 @@ Deno.serve(async (req) => {
   if (ok !== true) return new Response("unauthorized", { status: 401 });
 
   const job = new URL(req.url).searchParams.get("job") ?? "all";
+  let onlyId: string | undefined;
+  try {
+    const b = await req.json();
+    if (typeof b?.id === "string" && b.id) onlyId = b.id;
+  } catch (_e) { /* no body */ }
   const limit = Math.min(60, Number(new URL(req.url).searchParams.get("limit") ?? 25));
   const result: Record<string, unknown> = {};
   try {
     if (job === "all" || job === "catalog") Object.assign(result, await syncCatalog(db));
-    if (job === "all" || job === "cutouts") Object.assign(result, await makeCutouts(db, limit));
+    if (job === "all" || job === "cutouts") Object.assign(result, await makeCutouts(db, limit, onlyId));
     if (job === "all" || job === "aspects") Object.assign(result, await fillAspects(db, job === "aspects" ? 200 : 40));
     return Response.json({ ok: true, ...result });
   } catch (e) {

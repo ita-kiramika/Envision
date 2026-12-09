@@ -137,3 +137,26 @@ def test_wall_art_is_found_and_straightened():
     assert how == "rectangle"
     assert abs(d.shape[1] / d.shape[0] - 0.75) < 0.05  # straightened to the listing's shape
     assert d[d.shape[0] // 2, d.shape[1] // 2, :3].mean() < 180  # the orange circle is in the middle
+
+
+def test_drop_specks_keeps_sets_and_drops_crumbs():
+    from app.cutout import _drop_specks
+
+    a = np.zeros((200, 400), np.uint8)
+    a[50:150, 20:100] = 255  # cup 1
+    a[60:150, 150:220] = 255  # cup 2, a bit smaller: kept
+    a[10:14, 300:304] = 255  # a crumb: dropped
+    out = _drop_specks(a)
+    assert out[100, 60] == 255 and out[100, 180] == 255 and out[12, 302] == 0
+
+
+def test_box_cutout_rejects_tiny_boxes():
+    from app.cutout import make_box_cutout
+
+    img = np.full((300, 300, 3), 200, np.uint8)
+    try:
+        make_box_cutout(_jpg(img), [[0.5, 0.5, 0.505, 0.9]])
+    except ValueError as e:
+        assert "too small" in str(e)
+    else:
+        raise AssertionError("expected a ValueError")

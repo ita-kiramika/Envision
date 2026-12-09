@@ -35,6 +35,10 @@ MAX_UPLOAD = 15 * 1024 * 1024
 MAX_SIDE = 2400
 
 app = FastAPI(title="Kiramika Room Planner API")
+if os.environ.get("WARM_UP") == "1":  # set in the Space; tests skip it
+    import threading
+
+    threading.Thread(target=cutout.warm_up, daemon=True).start()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "https://envision.kiramika.com,http://localhost:5173,http://localhost:4173").split(",")],
@@ -157,6 +161,7 @@ class CutoutIn(BaseModel):
     image_url: str
     kind: str = "object"  # "object" (stands on a surface) or "wall"
     aspect: float | None = None  # width / height from the listing, for wall art
+    boxes: list[list[float]] | None = None  # boxes around the piece, as fractions of the photo
 
 
 @app.post("/api/cutout")
@@ -164,7 +169,9 @@ async def make_cutout(request: Request, body: CutoutIn):
     _limit(request, per_minute=30)
     try:
         raw = await run_in_threadpool(cutout.fetch_store_image, body.image_url)
-        if body.kind == "wall":
+        if body.boxes:
+            webp, how = await run_in_threadpool(cutout.make_box_cutout, raw, body.boxes), "box"
+        elif body.kind == "wall":
             webp, how = await run_in_threadpool(cutout.make_wall_cutout, raw, 1200, body.aspect)
         else:
             webp, how = await run_in_threadpool(cutout.make_cutout, raw), "shape"

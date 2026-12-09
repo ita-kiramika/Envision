@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { SizeReview } from './SizeReview';
+import { FixPicture, type FixRow } from './FixPicture';
 
 const db = createClient(import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_ANON_KEY as string, {
   auth: { persistSession: true, detectSessionInUrl: true, storageKey: 'kiramika-envision-admin' },
@@ -78,7 +79,7 @@ function LiveNow() {
   );
 }
 
-interface PieceRow { id: string; name: string; artist: string; kind: string; cutout_url: string | null; cutout_status: string; product_url: string }
+interface PieceRow extends FixRow { artist: string; kind: string; product_url: string }
 
 const asciiKey = (id: string) => id.normalize('NFKD').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 80) || 'piece';
 
@@ -89,11 +90,12 @@ function PieceImages() {
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
+  const [fixing, setFixing] = useState<string | null>(null);
 
   const load = () =>
     db
       .from('products')
-      .select('id,name,artist,kind,cutout_url,cutout_status,product_url')
+      .select('id,name,artist,kind,cutout_url,cutout_status,product_url,image_url,gallery,cutout_photo,cutout_boxes')
       .eq('available', true)
       .eq('active', true)
       .order('artist')
@@ -195,12 +197,26 @@ function PieceImages() {
                     }}
                   />
                 </label>
+                <button className="btn small" aria-expanded={fixing === p.id} onClick={() => setFixing(fixing === p.id ? null : p.id)}>
+                  {fixing === p.id ? 'Close' : 'Fix picture'}
+                </button>
                 {p.cutout_status !== 'pending' && (
                   <button className="link" onClick={() => retry(p)}>
                     Retry automatic
                   </button>
                 )}
               </div>
+              {fixing === p.id && (
+                <FixPicture
+                  db={db}
+                  row={p}
+                  onDone={(m) => {
+                    setFixing(null);
+                    setMsg(m);
+                    load();
+                  }}
+                />
+              )}
             </li>
           ))}
         </ul>

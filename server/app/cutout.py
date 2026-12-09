@@ -10,7 +10,9 @@ import cv2
 import numpy as np
 
 _session = None
+_sam = None
 _lock = threading.Lock()
+_sam_lock = threading.Lock()
 ALLOWED_HOSTS = {"static.wixstatic.com"}
 
 
@@ -22,6 +24,26 @@ def _rembg():
 
             _session = new_session("isnet-general-use")
     return _session
+
+
+def _sam_session():
+    """SAM cuts out the one object inside a box, so props, flowers and branches around it stay out."""
+    global _sam
+    with _sam_lock:
+        if _sam is None:
+            from rembg import new_session
+
+            _sam = new_session("sam", sam_model="sam_vit_b_01ec64")
+    return _sam
+
+
+def warm_up() -> None:
+    """Load the models in the background at startup so the first cutout isn't slow."""
+    try:
+        _rembg()
+        _sam_session()
+    except Exception:  # noqa: BLE001 - a failed warm-up just means the first request loads them
+        pass
 
 
 def fetch_store_image(url: str) -> bytes:
@@ -43,8 +65,10 @@ def make_cutout(raw: bytes, height: int = 900) -> bytes:
     solid = binary_fill_holes(a > 128)
     a = np.where(solid & (a < 128), 255, a).astype(np.uint8)  # glaze highlights read as holes
     a = cv2.erode(a, np.ones((3, 3), np.uint8))  # trim the background fringe
+    a = _drop_specks(a)
     rgba[..., 3] = a
-    ys, xs = np.where(a > 8)
+    # Crop where the piece is solid, so a faint shadow under it doesn't add to its height.
+    ys, xs = np.where(a > 128)
     if not len(ys):
         raise ValueError("No piece found in the photo.")
     rgba = rgba[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
@@ -53,6 +77,58 @@ def make_cutout(raw: bytes, height: int = 900) -> bytes:
     buf = io.BytesIO()
     img.save(buf, "WEBP", quality=90, method=6)
     return buf.getvalue()
+
+
+def _drop_specks(a: np.ndarray) -> np.ndarray:
+    """Removes separate bits much smaller than the piece (a leaf, a crumb, part of a prop at the edge).
+    Bits at least a fifth the size of the largest are kept, so a set of cups stays a set."""
+    n, labels, stats, _ = cv2.connectedComponentsWithStats((a > 128).astype(np.uint8))
+    if n <= 2:
+        return a
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    keep = np.zeros(n, bool)
+    keep[1:] = areas >= 0.2 * areas.max()
+    solid = keep[labels]
+    near = cv2.dilate(solid.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0  # keep soft edges of kept bits
+    return np.where(near, a, 0).astype(np.uint8)
+
+
+def make_box_cutout(raw: bytes, boxes: list[list[float]], height: int = 900) -> bytes:
+    """Cuts out only what's inside each box, drawn by Kiramika around the piece in a store photo.
+    Boxes are [left, top, right, bottom] as fractions of the photo's width and height. Several
+    boxes (a set of cups) are joined into one picture."""
+    from PIL import Image
+    from rembg import remove
+    from scipy.ndimage import binary_fill_holes
+
+    src = Image.open(io.BytesIO(raw)).convert("RGB")
+    k = min(1.0, 1600 / max(src.size))
+    if k < 1:
+        src = src.resize((round(src.width * k), round(src.height * k)), Image.LANCZOS)
+    W, H = src.size
+    rgb = np.array(src)
+    union = np.zeros((H, W), bool)
+    for b in boxes[:8]:
+        if len(b) != 4:
+            raise ValueError("Each box needs four numbers.")
+        l, t, r, btm = (min(1.0, max(0.0, float(v))) for v in b)
+        if r - l < 0.02 or btm - t < 0.02:
+            raise ValueError("A box is too small.")
+        x1, y1, x2, y2 = round(l * W), round(t * H), round(r * W), round(btm * H)
+        prompt = [{"type": "rectangle", "label": 1, "data": [x1, y1, x2, y2]}]
+        m = np.array(remove(src, session=_sam_session(), only_mask=True, sam_prompt=prompt)) > 128
+        pad_x, pad_y = round(0.03 * W), round(0.03 * H)
+        clip = np.zeros_like(m)
+        clip[max(0, y1 - pad_y) : y2 + pad_y, max(0, x1 - pad_x) : x2 + pad_x] = True
+        union |= binary_fill_holes(m & clip)
+    if union.sum() < 0.002 * H * W:
+        raise ValueError("No piece found inside the box.")
+    a = (union * 255).astype(np.uint8)
+    a = _drop_specks(cv2.erode(a, np.ones((3, 3), np.uint8)))
+    a = cv2.GaussianBlur(a, (3, 3), 0)
+    ys, xs = np.where(a > 128)
+    rgba = np.dstack([rgb, a])[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+    return _webp(rgba, height)
 
 
 def _order(pts: np.ndarray) -> np.ndarray:
