@@ -12,6 +12,8 @@ import { SavedRooms } from './components/SavedRooms';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
+import { shopLink } from './lib/shopLink';
+import { SavedNudge } from './components/SavedNudge';
 import { labeled, pieceSizePx } from './lib/scale';
 import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/placement';
 import { estimateWallAngle, photoGray } from './lib/perspective';
@@ -46,6 +48,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [consultOpen, setConsultOpen] = useState(false);
+  const [afterSave, setAfterSave] = useState<{ picture: Blob; how: 'shared' | 'downloaded' } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
@@ -184,8 +187,11 @@ export default function App() {
     try {
       const b = await arrangementBlob();
       if (b) {
-        await saveOrShare(b, 'kiramika-in-my-space.jpg');
-        track('picture_saved', null, { pieces: placed.length });
+        const how = await saveOrShare(b, 'kiramika-in-my-space.jpg');
+        if (how !== 'cancelled') {
+          track('picture_saved', null, { pieces: placed.length, how });
+          setAfterSave({ picture: b, how });
+        }
       }
     } finally {
       setSaving(false);
@@ -388,7 +394,7 @@ export default function App() {
                             {p.name}
                           </button>
                           <span className="price">{p.price ?? ''}</span>
-                          <a className="btn small primary" href={p.url} target="_blank" rel="noopener" onClick={() => track('shop_clicked', p.id, { from: 'shop panel' })}>
+                          <a className="btn small primary" href={shopLink(p.url, 'shop panel')} target="_blank" rel="noopener" onClick={() => track('shop_clicked', p.id, { from: 'shop panel' })}>
                             Shop
                           </a>
                         </li>
@@ -447,6 +453,20 @@ export default function App() {
         </main>
       )}
 
+      {afterSave && (
+        <SavedNudge
+          picture={afterSave.picture}
+          how={afterSave.how}
+          pieces={placedProducts.map((p) => ({ product: p, count: placed.filter((x) => x.productId === p.id).length }))}
+          total={total}
+          onConsult={() => {
+            setAfterSave(null);
+            setConsultOpen(true);
+            track('consult_opened', null, { from: 'after save' });
+          }}
+          onClose={() => setAfterSave(null)}
+        />
+      )}
       {consultOpen && (
         <ConsultForm pieces={placedProducts} editRequests={areas.map((a, i) => `Area ${i + 1}: ${a.note.trim() || 'Remove it'}`).join('\n')} getImage={arrangementBlob} onClose={() => setConsultOpen(false)} />
       )}

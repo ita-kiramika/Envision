@@ -270,3 +270,17 @@ textarea { resize: vertical; }
   .how li { padding: 8px 6px; }
   .how p { font-size: 14.5px; }
 }
+
+/* After Save picture: the pieces in the picture, and a consult. */
+.modal-card.saved-nudge { width: min(600px, 100%); }
+.modal-card.saved-nudge h3 { font-size: 17px; margin: 18px 0 6px; }
+.saved-pic { display: block; width: 100%; max-height: 32vh; object-fit: contain; background: var(--tint); border-radius: 6px; margin-top: 10px; }
+.saved-list { list-style: none; padding: 0; margin: 0; }
+.saved-list li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.saved-list li:first-child { border-top: 0; }
+.saved-list img { width: 52px; height: 52px; object-fit: contain; background: var(--tint); border-radius: 4px; }
+.saved-list .name { display: grid; min-width: 0; }
+.saved-list .name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.consult-nudge { margin-top: 16px; padding: 14px 16px; background: var(--tint); border-radius: 6px; }
+.consult-nudge p { margin: 0 0 10px; }
+@media (max-width: 480px) { .saved-list li { grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 10px; } .saved-list img { width: 44px; height: 44px; } }

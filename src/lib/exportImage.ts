@@ -86,16 +86,18 @@ export function downloadBlob(blob: Blob, filename: string) {
  * Phones: open the share sheet so the picture can go straight to Photos or a message.
  * Elsewhere (or if sharing is refused): download the file.
  */
-export async function saveOrShare(blob: Blob, filename: string) {
+/** Phones get the share sheet, computers a download. Says which happened, or 'cancelled'. */
+export async function saveOrShare(blob: Blob, filename: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const file = new File([blob], filename, { type: blob.type });
   const touch = matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: 'My space with Kiramika' });
-      return;
+      return 'shared';
     } catch (e) {
-      if ((e as DOMException).name === 'AbortError') return;
+      if ((e as DOMException).name === 'AbortError') return 'cancelled';
     }
   }
   downloadBlob(blob, filename);
+  return 'downloaded';
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Product } from '../lib/types';
 import { track } from '../lib/track';
+import { shopLink } from '../lib/shopLink';
 
 export const sizeLine = (p: Product) =>
   p.sizeText || [`${p.heightIn}" H`, p.widthIn ? `${p.widthIn}" W` : '', p.depthIn ? `${p.depthIn}" D` : ''].filter(Boolean).join(' x ');
@@ -31,7 +32,7 @@ export function ProductDetails({ product: p, onClose, onAdd }: { product: Produc
           </p>
           {p.description && <p className="desc">{p.description}</p>}
           <div className="row wrapgap">
-            <a className="btn primary" href={p.url} target="_blank" rel="noopener" onClick={() => track('shop_clicked', p.id, { from: 'details' })}>
+            <a className="btn primary" href={shopLink(p.url, 'details')} target="_blank" rel="noopener" onClick={() => track('shop_clicked', p.id, { from: 'details' })}>
               Shop this piece
             </a>
             {onAdd && (

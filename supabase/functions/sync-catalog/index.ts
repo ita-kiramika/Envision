@@ -247,13 +247,26 @@ async function makeThumbs(db: SupabaseClient, limit: number) {
   const todo = (rows ?? []).filter((r) => r.thumb_src !== r.cutout_url).slice(0, limit);
   if (!todo.length) return { thumbsMade: 0, thumbsLeft: 0 };
   // Loaded here, so a problem with the image libraries can't stop the catalog sync.
-  // ImageScript resizes and writes WEBP but can't read it; jSquash's WEBP decoder reads the cutouts.
+  // ImageScript resizes; jSquash's WEBP codec reads the cutouts and writes the small copies.
   const { Image } = await import("https://deno.land/x/imagescript@1.3.0/mod.ts");
   const webp = await import("https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/decode.js");
+  const { default: encoder } = await import("https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/codec/enc/webp_enc.js");
+  const { defaultOptions } = await import("https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/meta.js");
   const g = globalThis as unknown as { ImageData?: unknown };
   g.ImageData ??= class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} };
-  const wasm = await fetch("https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/codec/dec/webp_dec.wasm");
-  await webp.init(await WebAssembly.compile(await wasm.arrayBuffer()));
+  const wasmAt = async (path: string) =>
+    WebAssembly.compile(await (await fetch(`https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/${path}`)).arrayBuffer());
+  await webp.init(await wasmAt("codec/dec/webp_dec.wasm"));
+  const encWasm = await wasmAt("codec/enc/webp_enc.wasm");
+  // deno-lint-ignore no-explicit-any
+  const enc: any = await encoder({
+    noInitialRun: true,
+    instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance) => void) => {
+      const inst = new WebAssembly.Instance(encWasm, imports);
+      done(inst);
+      return inst.exports;
+    },
+  });
   const decode = async (bytes: Uint8Array) => {
     if (bytes[8] === 0x57 && bytes[9] === 0x45) { // "WEBP"
       const d = await webp.default(bytes.buffer as ArrayBuffer) as { data: Uint8ClampedArray; width: number; height: number };
@@ -278,7 +291,9 @@ async function makeThumbs(db: SupabaseClient, limit: number) {
       }
       let bytes: Uint8Array, type = "image/webp", ext = "webp";
       try {
-        bytes = await img.encodeWEBP(82);
+        const out = enc.encode(new Uint8ClampedArray(img.bitmap.buffer, img.bitmap.byteOffset, img.bitmap.length), img.width, img.height, { ...defaultOptions, quality: 80 });
+        if (!out?.length) throw new Error("webp");
+        bytes = new Uint8Array(out);
       } catch (_e) {
         bytes = await img.encode(3); type = "image/png"; ext = "png";
       }

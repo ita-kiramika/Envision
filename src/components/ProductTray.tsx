@@ -3,6 +3,7 @@ import type { Placed, Product } from '../lib/types';
 import { sizeLine } from './ProductDetails';
 import { sizeLabel } from '../lib/scale';
 import { track } from '../lib/track';
+import { shopLink } from '../lib/shopLink';
 
 interface Props {
   products: Product[];
@@ -49,7 +50,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
             <button className="btn small" onClick={() => onDetails(selProduct.id)}>
               Details
             </button>
-            <a className="btn small primary" href={selProduct.url} target="_blank" rel="noopener" onClick={() => track('shop_clicked', selProduct.id, { from: 'selected piece' })}>
+            <a className="btn small primary" href={shopLink(selProduct.url, 'selected piece')} target="_blank" rel="noopener" onClick={() => track('shop_clicked', selProduct.id, { from: 'selected piece' })}>
               Shop
             </a>
             <button className="link" onClick={() => onRemove(sel.uid)}>
