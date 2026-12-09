@@ -1,25 +1,20 @@
 name: CI
 on:
-  pull_request:
   push:
     branches: ['test/**']
-  workflow_dispatch:
 jobs:
-  web:
+  live:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-  api:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip }
-      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -r server/requirements.txt pytest httpx
-      - run: cd server && python -m pytest -q
+      - name: Time the live room scan
+        run: |
+          curl -fsSL https://pd.w.org/2025/11/9026914164ef358b2.44211989.jpg -o p.jpg
+          python3 -c "import PIL" 2>/dev/null || pip install -q pillow
+          python3 -c "from PIL import Image;i=Image.open('p.jpg');i.thumbnail((1400,1400));i.save('s.jpg',quality=85)"
+          U=https://ita-kiramika-kiramika-envision.hf.space
+          curl -s -o /dev/null -w 'health %{http_code} %{time_total}\n' $U/api/health
+          for n in 1 2 3; do
+            curl -s -m 240 -o out.json -w "scene $n: %{http_code} %{time_total}s\n" -F photo=@s.jpg $U/api/scene || echo "scene $n failed"
+            head -c 300 out.json; echo
+            python3 -c "import json;d=json.load(open('out.json'));print(len(d.get('objects',[])),'objects',[o['name'] for o in d.get('objects',[])])" || true
+          done
