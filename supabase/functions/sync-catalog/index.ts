@@ -99,6 +99,7 @@ async function syncCatalog(db: SupabaseClient) {
       description: excerpt(p.description) || null,
       height_in: keepDims ? old!.height_in : dims.heightIn,
       width_in: keepDims ? old!.width_in : dims.widthIn,
+      depth_in: keepDims ? old!.depth_in : (dims.depthIn ?? (old?.depth_in as number | null) ?? null),
       dims_status: keepDims ? "confirmed" : dims.status,
       cutout_url: photoChanged ? null : (old?.cutout_url ?? null),
       cutout_status: photoChanged || !old ? "pending" : old.cutout_status,

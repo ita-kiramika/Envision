@@ -2,6 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { artistFrom, cleanName, extractDimsText, guessKind, parseDims } from '../../supabase/functions/sync-catalog/parse';
 
 // Real dimension lines from kiramika.com listings (Dec 2026).
+describe('parseDims extra numbers', () => {
+  it('prefers the outside diameter of a planter', () => {
+    const r = parseDims('14.0"diameter (interior) 16"diameter (exterior) x 11.5"h', 'object');
+    expect(r.heightIn).toBe(11.5);
+    expect(r.widthIn).toBe(16);
+  });
+  it('keeps the third number', () => {
+    expect(parseDims('approx. 11.5 x 1 x 5', 'object').depthIn).toBe(5);
+    expect(parseDims('12h x 4d x 5w', 'object').depthIn).toBe(4);
+    expect(parseDims('10.25(h) x 6.75(w) x 4(l)', 'object').depthIn).toBe(4);
+    expect(parseDims('11" Ht, 7" Dia', 'object').depthIn ?? null).toBeNull();
+  });
+});
+
 describe('parseDims', () => {
   const cases: [string, 'object' | 'wall', number | null, number | null, string][] = [
     ['11" Ht, 7" Dia', 'object', 11, 7, 'labeled'],
@@ -10,7 +24,7 @@ describe('parseDims', () => {
     ['11h x 7d x 6w', 'object', 11, 6, 'labeled'],
     ['13.5h x 5d x 5w', 'object', 13.5, 5, 'labeled'],
     ['12(h) x 7(w) x 5(l)', 'object', 12, 7, 'labeled'],
-    ['14.0"diameter (interior) 16"diameter (exterior) x 11.5"h', 'object', 11.5, 14, 'labeled'],
+    ['14.0"diameter (interior) 16"diameter (exterior) x 11.5"h', 'object', 11.5, 16, 'labeled'],
     ['ANM1 (large) 8.5"h x 7"d; ANM2 (small white) 5.75"h x 3.5"d', 'object', 8.5, null, 'labeled'],
     ['approx 11"W x 11"L x 11" H', 'object', 11, 11, 'labeled'],
     ['Object Dimensions: 10 × 4 × 6 in. (H × W × D) Display: Glass dome', 'object', 10, 4, 'labeled'],

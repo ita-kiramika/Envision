@@ -292,6 +292,7 @@ export default function App() {
               <>
                 <ProductTray
                   products={products}
+                  aspects={aspects}
                   placed={placed}
                   selected={selected}
                   onAdd={addPiece}

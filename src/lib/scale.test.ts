@@ -41,3 +41,37 @@ describe('pieceSizePx', () => {
     expect(s.h).toBeCloseTo(54);
   });
 });
+
+import { realSize } from './scale';
+describe('realSize', () => {
+  it('keeps the listed height when the cutout fits it', () => {
+    const r = realSize({ kind: 'object', heightIn: 9.5, widthIn: 3.5 }, 0.4);
+    expect(r.rule).toBe('height');
+    expect(r.h).toBeCloseTo(9.5);
+  });
+  it('turns a long wall piece listed height-first (fish, 11 x 2, wide cutout)', () => {
+    const r = realSize({ kind: 'wall', heightIn: 11, widthIn: 2 }, 4184 / 1200);
+    expect(r.rule).toBe('turned');
+    expect(r.w).toBeCloseTo(11);
+    expect(r.h).toBeLessThan(4);
+  });
+  it('turns a menorah listed 11.5 x 1 x 5 with a wide cutout', () => {
+    const r = realSize({ kind: 'object', heightIn: 11.5, widthIn: 1, depthIn: 5 }, 1474 / 900);
+    expect(r.w).toBeCloseTo(11.5);
+    expect(r.h).toBeLessThan(8);
+  });
+  it('never shows a piece bigger than its largest number (round bowl, oval cutout)', () => {
+    const r = realSize({ kind: 'object', heightIn: 12, widthIn: 12 }, 1434 / 900);
+    expect(Math.max(r.w, r.h)).toBeLessThanOrEqual(12 * 1.05 + 1e-9);
+    expect(r.rule).toBe('capped');
+  });
+  it('turns a landscape print listed as 12 x 17 only when the cutout is landscape', () => {
+    expect(realSize({ kind: 'wall', heightIn: 12, widthIn: 17 }, 17 / 12).rule).toBe('height');
+    const tall = realSize({ kind: 'wall', heightIn: 12, widthIn: 17 }, 12 / 17);
+    expect(tall.h).toBeCloseTo(17);
+  });
+  it('ignores a wall piece thickness when matching', () => {
+    const r = realSize({ kind: 'wall', heightIn: 15, widthIn: 15, depthIn: 2.25 }, 1);
+    expect(r.h).toBeCloseTo(15);
+  });
+});

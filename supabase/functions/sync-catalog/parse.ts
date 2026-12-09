@@ -7,6 +7,8 @@ export type DimsStatus = 'labeled' | 'guess' | 'missing';
 export interface ParsedDims {
   heightIn: number | null;
   widthIn: number | null;
+  /** Third number, when the listing gives one (depth, or thickness for wall pieces). */
+  depthIn?: number | null;
   status: DimsStatus;
 }
 
@@ -57,17 +59,22 @@ export function parseDims(dimsText: string | null | undefined, kind: Kind): Pars
     t.match(new RegExp(`(?:height|ht)\\s*:?\\s*(${N})`, 'i'));
   if (hm) {
     const wm =
+      t.match(new RegExp(`(${N})\\s*"?\\s*(?:dia(?:meter)?)\\s*\\(?\\s*exterior`, 'i')) ??
       t.match(new RegExp(`(${N})\\s*"?\\s*\\(?\\s*(?:w|wide|width|dia|diameter)\\b`, 'i')) ??
       t.match(new RegExp(`(?:width|dia(?:meter)?)\\s*:?\\s*(${N})`, 'i'));
-    return { heightIn: num(hm[1]), widthIn: wm ? num(wm[1]) : null, status: 'labeled' };
+    const dm =
+      t.match(new RegExp(`(${N})\\s*"?\\s*\\(?\\s*(?:d|deep|depth|l|long|length)\\b\\)?`, 'i')) ??
+      t.match(new RegExp(`(?:depth|length)\\s*:?\\s*(${N})`, 'i'));
+    return { heightIn: num(hm[1]), widthIn: wm ? num(wm[1]) : null, depthIn: dm ? num(dm[1]) : null, status: 'labeled' };
   }
 
   // Header that names the order: "10 x 4 x 6 in. (H x W x D)"
   const g = firstGroup(t);
-  if (g && /\(\s*H\s*x\s*W/i.test(t)) return { heightIn: g[0], widthIn: g[1] ?? null, status: 'labeled' };
+  if (g && /\(\s*H\s*x\s*W/i.test(t)) return { heightIn: g[0], widthIn: g[1] ?? null, depthIn: g[2] ?? null, status: 'labeled' };
 
   // Unlabeled "A x B (x C)": most listings put height first. A guess to confirm.
-  if (g && g[0] > 0) return { heightIn: g[0], widthIn: g[1] ?? null, status: 'guess' };
+  // The app matches these numbers to the cutout's shape, so their order matters less.
+  if (g && g[0] > 0) return { heightIn: g[0], widthIn: g[1] ?? null, depthIn: g[2] ?? null, status: 'guess' };
 
   return { heightIn: null, widthIn: null, status: 'missing' };
 }

@@ -59,12 +59,78 @@ export const labeled = (cals: Calibration[]) => cals.filter((c) => c.inches > 0)
 export const isFlat = (p: { kind?: string; heightIn: number; widthIn?: number; depthIn?: number }) =>
   p.kind !== 'wall' && Math.max(p.widthIn ?? 0, p.depthIn ?? 0) >= 4 * p.heightIn;
 
+type Sized = { kind?: string; heightIn: number; widthIn?: number; depthIn?: number };
+
+/** How the listed size was matched to the cutout. */
+export type SizeRule = 'height' | 'flat' | 'turned' | 'capped';
+
+export interface RealSize {
+  /** Inches across and up, as the piece shows in its cutout. */
+  w: number;
+  h: number;
+  rule: SizeRule;
+  /** How far the cutout's shape is from the listed size, as a ratio (1 = perfect). */
+  mismatch: number;
+}
+
+const ln = Math.log;
+
 /**
- * On-screen size of a piece. Most pieces are sized by their height. A flat piece's photo
- * shows its face, so its longest side is matched to its longest real dimension instead.
+ * The real size, in inches, of what the cutout shows.
+ *
+ * Listings often give numbers in no fixed order ("11 x 2" for a fish that is 11 long),
+ * so the cutout's shape decides which listed number runs across and which runs up.
+ * We keep the listed height unless another pairing fits the cutout far better.
+ * Nothing is ever shown bigger than the piece's largest listed number.
+ */
+export function realSize(p: Sized, aspect: number): RealSize {
+  const a = aspect > 0 && Number.isFinite(aspect) ? aspect : 0.6;
+  const all = [p.heightIn, p.widthIn ?? 0, p.depthIn ?? 0].filter((n) => n > 0);
+  const maxDim = Math.max(...all, p.heightIn);
+  const cap = (w: number, h: number, rule: SizeRule, mismatch: number): RealSize => {
+    const lim = maxDim * 1.05;
+    const over = Math.max(w, h) / lim;
+    return over > 1 ? { w: w / over, h: h / over, rule: 'capped', mismatch } : { w, h, rule, mismatch };
+  };
+
+  if (isFlat(p)) {
+    const longest = Math.max(p.widthIn ?? 0, p.depthIn ?? 0);
+    return a >= 1 ? { w: longest, h: longest / a, rule: 'flat', mismatch: 1 } : { h: longest, w: longest * a, rule: 'flat', mismatch: 1 };
+  }
+
+  // Which numbers could be the ones we see? A wall piece shows its first two (the third is
+  // its thickness); an object could be photographed from any side.
+  const dims = p.kind === 'wall' ? [p.heightIn, p.widthIn ?? 0].filter((n) => n > 0) : all;
+  const err = (up: number, across: number) => Math.abs(ln(across / up) - ln(a));
+
+  let storedErr = Infinity;
+  for (let j = 0; j < dims.length; j++) if (j !== 0) storedErr = Math.min(storedErr, err(dims[0], dims[j]));
+  if (dims.length < 2) storedErr = 0;
+
+  let best = { up: dims[0], across: 0, e: storedErr };
+  for (let i = 1; i < dims.length; i++)
+    for (let j = 0; j < dims.length; j++) {
+      if (i === j) continue;
+      const e = err(dims[i], dims[j]);
+      if (e < best.e) best = { up: dims[i], across: dims[j], e };
+    }
+
+  // Switch only when the other way round is clearly better (by more than half again).
+  if (best.across > 0 && best.e < storedErr - ln(1.5)) {
+    const w = best.across >= best.up ? best.across : best.up * a;
+    const h = best.across >= best.up ? best.across / a : best.up;
+    return cap(w, h, 'turned', Math.exp(best.e));
+  }
+  const h = p.heightIn;
+  return cap(h * a, h, 'height', Math.exp(storedErr));
+}
+
+/**
+ * On-screen size of a piece, in image px, for a piece whose base sits at y.
+ * See realSize for how the listed numbers are matched to the cutout.
  */
 export function pieceSizePx(
-  p: { kind?: string; heightIn: number; widthIn?: number; depthIn?: number },
+  p: Sized,
   aspect: number,
   y: number,
   cals: Calibration[],
@@ -73,10 +139,17 @@ export function pieceSizePx(
   const ppi = ppiAt(y, cals);
   if (ppi == null) return null;
   const k = ppi * (1 + nudgePct / 100);
-  if (isFlat(p)) {
-    const longest = Math.max(p.widthIn ?? 0, p.depthIn ?? 0) * k;
-    return aspect >= 1 ? { w: longest, h: longest / aspect } : { h: longest, w: longest * aspect };
-  }
-  const h = p.heightIn * k;
-  return { w: h * aspect, h };
+  const r = realSize(p, aspect);
+  return { w: r.w * k, h: r.h * k };
+}
+
+const inch = (n: number) => `${Math.round(n * 4) / 4}"`;
+
+/** Short size line for the pieces list, matching how the piece will be shown. */
+export function sizeLabel(p: Sized, aspect?: number): string {
+  if (isFlat(p)) return `${inch(Math.max(p.widthIn ?? 0, p.depthIn ?? 0))} long, lies flat`;
+  if (!aspect) return `${inch(p.heightIn)} ${p.kind === 'wall' ? 'high' : 'tall'}`;
+  const r = realSize(p, aspect);
+  if (r.rule === 'height') return `${inch(r.h)} ${p.kind === 'wall' ? 'high' : 'tall'}`;
+  return r.w >= r.h ? `${inch(r.w)} wide` : `${inch(r.h)} ${p.kind === 'wall' ? 'high' : 'tall'}`;
 }
