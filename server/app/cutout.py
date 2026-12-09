@@ -210,7 +210,7 @@ def _order(pts: np.ndarray) -> np.ndarray:
     return np.array([pts[s.argmin()], pts[d.argmin()], pts[s.argmax()], pts[d.argmax()]], np.float32)
 
 
-def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None) -> tuple[bytes, str]:
+def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None, flat: bool | None = None) -> tuple[bytes, str]:
     """Wall art from a store photo, which is often the piece hanging in a room.
     - Already transparent: crop to the piece.
     - On a plain backdrop (even a dark print on a dark backdrop): found by its colour
@@ -220,6 +220,8 @@ def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None
       the shape when known.
     - Any other shape (plates, a fish): background removal, like tabletop pieces.
     - The art fills the whole photo (a painting shot edge to edge): the photo is the piece.
+      `flat` (the listing says print, painting or photograph) means it is a rectangle, so a shape
+      that background removal finds is something painted in it, not the piece.
     Returns (webp bytes, how) where how is 'transparent', 'rectangle', 'shape' or 'full'."""
     from PIL import Image
 
@@ -262,7 +264,7 @@ def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None
         raise ValueError("No piece found in the photo.")
     if area > 0.95 * H * W or (shape_ok and _touches_edges(m) >= 3):
         return _webp(full, height), "full"  # the piece fills the photo already
-    if _echoed_outside(rgb, m):
+    if flat or _echoed_outside(rgb, m):
         # The "object" is one bright patch of a painting: its colours turn up all over the rest of
         # the photo, which a wall or a room around a shaped piece doesn't do.
         if shape_ok:

@@ -169,6 +169,11 @@ export function isSet(name: string | null | undefined): boolean {
     /\b(vases|cups|mugs|bowls|plates|jars|tumblers|candlesticks|candleholders|bottles|planters|dishes|coasters|egg cups)\b/.test(n);
 }
 
+/** A print, painting or photograph is a flat rectangle: the photo tool never cuts a shape out of it. */
+export function isFlat(name: string | null | undefined): boolean {
+  return /\b(print|prints|painting|photograph|photogravure|canvas|giclee|linocut|etching|lithograph|serigraph|screenprint|watercolou?r|drawing|poster)\b/i.test(name ?? "");
+}
+
 async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
   const aiUrl = Deno.env.get("AI_URL")?.replace(/\/$/, "");
   let q = db.from("products").select("id,name,kind,image_url,height_in,width_in,cutout_photo,cutout_boxes,cutout_url")
@@ -193,7 +198,7 @@ async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
           headers: { "Content-Type": "application/json" },
           // boxes: Kiramika marked the piece in the photo, so only what's inside is cut out.
           // set: a single piece keeps only the main object, so props beside it drop out.
-          body: JSON.stringify({ image_url: `${photo}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect, boxes, set: isSet(p.name as string) }),
+          body: JSON.stringify({ image_url: `${photo}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect, boxes, set: isSet(p.name as string), flat: p.kind === "wall" && isFlat(p.name as string) }),
         });
         // The photo tool is small: when it's busy or restarting, wait and ask once more.
         let r = await ask().catch(() => null);

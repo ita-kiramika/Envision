@@ -261,3 +261,19 @@ def test_shaped_piece_on_a_wall_is_still_cut_out(monkeypatch):
     monkeypatch.setattr(cutout, "_cut", lambda rgb: np.dstack([rgb, plate]))
     out, how = cutout.make_wall_cutout(_jpg(img), 400, 1.0)
     assert how == "shape"
+
+
+def test_print_with_a_shape_painted_in_it_is_used_whole(monkeypatch):
+    """A print shot edge to edge, with a dark object painted in it: background removal finds the
+    painted object, but a print is a rectangle, so the photo is the piece."""
+    from app import cutout
+
+    img = np.full((800, 800, 3), (150, 190, 210), np.uint8)
+    img[:350] = (30, 60, 50)
+    img[380:500, 330:470] = (120, 120, 120)
+    thing = np.zeros(img.shape[:2], np.uint8)
+    thing[380:500, 330:470] = 255
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: thing)
+    monkeypatch.setattr(cutout, "_best_rectangle", lambda rgb: None)
+    out, how = cutout.make_wall_cutout(_jpg(img), 400, None, True)
+    assert how == "full"
