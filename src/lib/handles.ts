@@ -12,17 +12,22 @@ export const clampNudge = (n: number) => clamp(Math.round(n), NUDGE_MIN, NUDGE_M
  * New size fine-tune after dragging the resize handle.
  * The piece grows or shrinks around its anchor (the base centre for objects, the centre for wall pieces),
  * by how much farther the pointer is from the anchor than when the drag started.
+ * minDist keeps small pieces from jumping: the drag is measured as if the handle
+ * started at least that far from the anchor (same units as the points).
  */
 export function resizeNudge(
   anchor: { x: number; y: number },
   start: { x: number; y: number },
   now: { x: number; y: number },
   startNudge: number,
+  minDist = 0,
 ): number {
   const d0 = Math.hypot(start.x - anchor.x, start.y - anchor.y);
-  if (d0 < 1) return startNudge;
+  if (d0 < 1 && minDist < 1) return startNudge;
   const d1 = Math.hypot(now.x - anchor.x, now.y - anchor.y);
-  return clampNudge(((1 + startNudge / 100) * (d1 / d0) - 1) * 100);
+  const base = Math.max(d0, minDist);
+  const ratio = Math.max(0.05, (base + (d1 - d0)) / base);
+  return clampNudge(((1 + startNudge / 100) * ratio - 1) * 100);
 }
 
 /** New wall angle after dragging the turn handle sideways by dx screen pixels. */

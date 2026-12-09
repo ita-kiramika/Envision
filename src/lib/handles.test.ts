@@ -51,3 +51,14 @@ describe('nudgeWords', () => {
     expect(nudgeWords(-3)).toBe('-3%');
   });
 });
+
+describe('resizeNudge on a small piece', () => {
+  it('needs a longer drag when a minimum distance is set', () => {
+    const a = { x: 0, y: 0 }, s = { x: 20, y: 0 }, n = { x: 32, y: 0 };
+    expect(resizeNudge(a, s, n, 0)).toBe(30);
+    expect(resizeNudge(a, s, n, 0, 140)).toBe(9);
+  });
+  it('still shrinks without going below the limit', () => {
+    expect(resizeNudge({ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 0, y: 0 }, 0, 140)).toBe(-14);
+  });
+});

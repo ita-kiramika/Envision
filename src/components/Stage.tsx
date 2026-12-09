@@ -32,7 +32,7 @@ interface Props {
 
 type Grab =
   | { kind: 'move'; uid: string; dx: number; dy: number }
-  | { kind: 'size'; uid: string; anchor: { x: number; y: number }; start: { x: number; y: number }; n0: number }
+  | { kind: 'size'; uid: string; anchor: { x: number; y: number }; start: { x: number; y: number }; n0: number; min: number }
   | { kind: 'turn'; uid: string; sx: number; a0: number };
 
 export function Stage(p: Props) {
@@ -117,7 +117,7 @@ export function Stage(p: Props) {
     const uid = g.getAttribute('data-uid')!;
     const piece = p.placed.find((x) => x.uid === uid)!;
     const handle = t.closest('[data-handle]')?.getAttribute('data-handle');
-    if (handle === 'size') drag.current = { kind: 'size', uid, anchor: { x: piece.x, y: piece.y }, start: { x: pt.x, y: pt.y }, n0: piece.nudge };
+    if (handle === 'size') drag.current = { kind: 'size', uid, anchor: { x: piece.x, y: piece.y }, start: { x: pt.x, y: pt.y }, n0: piece.nudge, min: 140 * view.k };
     else if (handle === 'turn') drag.current = { kind: 'turn', uid, sx: e.clientX, a0: piece.angle ?? 0 };
     else drag.current = { kind: 'move', uid, dx: piece.x - pt.x, dy: piece.y - pt.y };
     p.onSelect(uid);
@@ -138,7 +138,7 @@ export function Stage(p: Props) {
     const d = drag.current;
     if (!d) return;
     if (d.kind === 'move') p.onMove(d.uid, clampX(pt.x + d.dx), clampY(pt.y + d.dy));
-    else if (d.kind === 'size') p.onNudge?.(d.uid, resizeNudge(d.anchor, d.start, pt, d.n0));
+    else if (d.kind === 'size') p.onNudge?.(d.uid, resizeNudge(d.anchor, d.start, pt, d.n0, d.min));
     else p.onAngle?.(d.uid, dragAngle(d.a0, e.clientX - d.sx));
   };
   const onUp = () => {
