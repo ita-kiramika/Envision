@@ -120,17 +120,24 @@ def make_box_cutout(raw: bytes, boxes: list[list[float]], height: int = 900) -> 
         rects.append((round(l * W), round(t * H), round(r * W), round(btm * H)))
     sam = _sam_session()
     with _sam_run:
+        # Read the photo once, then find the piece in each box (much faster for sets).
+        prepared = sam.prepare_image(src) if hasattr(sam, "prepare_image") else None
         for x1, y1, x2, y2 in rects:
             prompt = [{"type": "rectangle", "label": 1, "data": [x1, y1, x2, y2]}]
-            m = np.array(remove(src, session=sam, only_mask=True, sam_prompt=prompt)) > 128
+            if prepared is not None:
+                m = np.array(prepared.predict(sam_prompt=prompt)[0]) > 128
+            else:
+                m = np.array(remove(src, session=sam, only_mask=True, sam_prompt=prompt)) > 128
             pad_x, pad_y = round(0.03 * W), round(0.03 * H)
             clip = np.zeros_like(m)
             clip[max(0, y1 - pad_y) : y2 + pad_y, max(0, x1 - pad_x) : x2 + pad_x] = True
-            union |= binary_fill_holes(m & clip)
+            # Clean each box on its own: a small piece in its own box (a menorah's cup) is wanted.
+            one = (binary_fill_holes(m & clip) * 255).astype(np.uint8)
+            union |= _drop_specks(one) > 128
     if union.sum() < 0.002 * H * W:
         raise ValueError("No piece found inside the box.")
     a = (union * 255).astype(np.uint8)
-    a = _drop_specks(cv2.erode(a, np.ones((3, 3), np.uint8)))
+    a = cv2.erode(a, np.ones((3, 3), np.uint8))
     a = cv2.GaussianBlur(a, (3, 3), 0)
     ys, xs = np.where(a > 128)
     rgba = np.dstack([rgb, a])[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
