@@ -11,6 +11,7 @@ import { ProductDetails } from './components/ProductDetails';
 import { SavedRooms } from './components/SavedRooms';
 import { SampleRooms } from './components/SampleRooms';
 import { sampleToPhoto, ROOM_TYPES, type SampleRoom } from './lib/sampleRooms';
+import { drawingInBrowser } from './lib/drawing';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
@@ -58,6 +59,10 @@ export default function App() {
   /** For a sample room: where the first pieces go, since the drawing's furniture is known. */
   const [spots, setSpots] = useState<SampleRoom['spots'] | null>(null);
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved'>('idle');
+  /** Drawing view: the photo shown as a flat drawing, same size, so pieces and measurements line up. */
+  const [look, setLook] = useState<'photo' | 'drawing'>('photo');
+  const [drawing, setDrawing] = useState<{ of: string; photo: RoomPhoto } | null>(null);
+  const [drawingErr, setDrawingErr] = useState(false);
   const name = useRef(roomName());
 
   useEffect(() => {
@@ -109,6 +114,29 @@ export default function App() {
   const total = placedProducts.every((p) => parsePrice(p.price) != null)
     ? placedProducts.reduce((s, p) => s + (parsePrice(p.price) ?? 0) * placed.filter((x) => x.productId === p.id).length, 0)
     : null;
+
+  // Make the drawing when it's asked for, and again if the photo changes (after Clean up photo).
+  useEffect(() => {
+    if (look !== 'drawing' || !room || drawing?.of === room.src) return;
+    let live = true;
+    setDrawingErr(false);
+    drawingInBrowser(room).then(
+      (photo) => {
+        if (!live) return URL.revokeObjectURL(photo.src);
+        setDrawing((old) => {
+          if (old) URL.revokeObjectURL(old.photo.src);
+          return { of: room.src, photo };
+        });
+      },
+      () => live && (setDrawingErr(true), setLook('photo')),
+    );
+    return () => {
+      live = false;
+    };
+  }, [look, room, drawing]);
+  const isSample = !!spots || name.current.startsWith('Sample ');
+  const drawingReady = !!room && drawing?.of === room.src;
+  const shown = room && look === 'drawing' && drawingReady ? drawing!.photo : room;
 
   // A small grey copy of the photo, for finding table and shelf tops.
   const gray = useRef<{ src: string; data: Uint8ClampedArray; w: number; h: number } | null>(null);
@@ -185,7 +213,7 @@ export default function App() {
     setSelected(null);
   };
 
-  const arrangementBlob = async () => (room ? renderArrangement(room, placed, byId, labeled(cals)) : null);
+  const arrangementBlob = async () => (shown ? renderArrangement(shown, placed, byId, labeled(cals)) : null);
 
   const savePicture = async () => {
     setSaving(true);
@@ -214,6 +242,11 @@ export default function App() {
     setRoomId(null);
     setSpots(null);
     setSaved('idle');
+    setLook('photo');
+    setDrawing((old) => {
+      if (old) URL.revokeObjectURL(old.photo.src);
+      return null;
+    });
   };
 
   const openSaved = async (id: string) => {
@@ -328,8 +361,23 @@ export default function App() {
       ) : (
         <main className="wrap">
           <section className="stage">
+            {!isSample && (
+              <button
+                className="look-toggle"
+                aria-pressed={look === 'drawing'}
+                disabled={look === 'drawing' && !drawingReady}
+                onClick={() => {
+                  const next = look === 'photo' ? 'drawing' : 'photo';
+                  setLook(next);
+                  track('drawing_view', null, { on: next === 'drawing' });
+                }}
+              >
+                {look === 'drawing' ? (drawingReady ? 'Show my photo' : 'Drawing…') : 'Show as a drawing'}
+              </button>
+            )}
+            {drawingErr && <p className="note small look-err">The drawing didn't work on this photo, so here's your photo.</p>}
             <Stage
-              room={room}
+              room={shown!}
               mode={step === 'scale' ? 'calibrate' : 'arrange'}
               calibrations={step === 'scale' ? cals : labeled(cals)}
               activeCal={activeCal}

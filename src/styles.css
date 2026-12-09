@@ -295,3 +295,11 @@ textarea { resize: vertical; }
 .sample-open:hover:not(:disabled) { border-color: var(--olive, #556b2f); }
 .sample-open img { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 4px; display: block; }
 .sample-open span { font-size: 15px; padding: 0 4px 2px; }
+
+/* drawing view */
+.look-toggle { position: absolute; top: 18px; right: 18px; z-index: 3; background: rgba(255, 253, 248, 0.94); color: var(--ink, #3c2c19); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 15px; cursor: pointer; box-shadow: 0 2px 8px rgba(60, 44, 25, 0.15); }
+.look-toggle:hover:not(:disabled) { border-color: var(--olive, #556b2f); }
+.look-toggle:disabled { cursor: progress; opacity: 0.85; }
+.look-toggle[aria-pressed='true'] { background: var(--olive, #556b2f); color: #fff; border-color: var(--olive, #556b2f); }
+.look-err { margin: 0 0 6px; }
+@media (max-width: 600px) { .look-toggle { top: 12px; right: 12px; padding: 6px 12px; font-size: 14px; } }
