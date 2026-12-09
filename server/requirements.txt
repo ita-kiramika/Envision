@@ -8,3 +8,4 @@ pillow>=10.4
 scipy>=1.13
 rembg==2.0.90  # box cutouts (sam_prompt) tested with this version
 onnxruntime>=1.18
+transformers>=4.44  # room drawing (UperNet ConvNeXt-Tiny, MIT)
