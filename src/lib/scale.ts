@@ -59,7 +59,7 @@ export const labeled = (cals: Calibration[]) => cals.filter((c) => c.inches > 0)
 export const isFlat = (p: { kind?: string; heightIn: number; widthIn?: number; depthIn?: number }) =>
   p.kind !== 'wall' && Math.max(p.widthIn ?? 0, p.depthIn ?? 0) >= 4 * p.heightIn;
 
-type Sized = { kind?: string; heightIn: number; widthIn?: number; depthIn?: number };
+type Sized = { kind?: string; heightIn: number; widthIn?: number; depthIn?: number; sizeSure?: boolean };
 
 /** How the listed size was matched to the cutout. */
 export type SizeRule = 'height' | 'flat' | 'turned' | 'capped';
@@ -80,14 +80,16 @@ const ln = Math.log;
  *
  * Listings often give numbers in no fixed order ("11 x 2" for a fish that is 11 long),
  * so the cutout's shape decides which listed number runs across and which runs up.
- * We keep the listed height unless another pairing fits the cutout far better.
- * Nothing is ever shown bigger than the piece's largest listed number.
+ * We keep the listed height unless another pairing fits the cutout far better, and always
+ * keep it when the listing labels it or Kiramika confirmed it. When we are guessing and know
+ * two or more numbers, nothing is shown bigger than the largest one.
  */
 export function realSize(p: Sized, aspect: number): RealSize {
   const a = aspect > 0 && Number.isFinite(aspect) ? aspect : 0.6;
   const all = [p.heightIn, p.widthIn ?? 0, p.depthIn ?? 0].filter((n) => n > 0);
   const maxDim = Math.max(...all, p.heightIn);
   const cap = (w: number, h: number, rule: SizeRule, mismatch: number): RealSize => {
+    if (p.sizeSure || all.length < 2) return { w, h, rule, mismatch };
     const lim = maxDim * 1.05;
     const over = Math.max(w, h) / lim;
     return over > 1 ? { w: w / over, h: h / over, rule: 'capped', mismatch } : { w, h, rule, mismatch };
@@ -115,8 +117,10 @@ export function realSize(p: Sized, aspect: number): RealSize {
       if (e < best.e) best = { up: dims[i], across: dims[j], e };
     }
 
-  // Switch only when the other way round is clearly better (by more than half again).
-  if (best.across > 0 && best.e < storedErr - ln(1.5)) {
+  // Switch only when the other way round is clearly better: by half again for a framed wall
+  // piece, by double for an object (a stray prop in its cutout can change its shape).
+  const margin = ln(p.kind === 'wall' ? 1.5 : 2);
+  if (!p.sizeSure && best.across > 0 && best.e < storedErr - margin) {
     const w = best.across >= best.up ? best.across : best.up * a;
     const h = best.across >= best.up ? best.across / a : best.up;
     return cap(w, h, 'turned', Math.exp(best.e));

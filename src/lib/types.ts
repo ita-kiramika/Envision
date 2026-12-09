@@ -6,6 +6,8 @@ export interface Product {
   heightIn: number;
   widthIn?: number;
   depthIn?: number;
+  /** The listing labels which number is the height, or Kiramika confirmed it. */
+  sizeSure?: boolean;
   price?: string;
   /** Transparent cutout (webp/png), cropped tight to the piece. */
   cutout: string;

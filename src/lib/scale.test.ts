@@ -75,3 +75,21 @@ describe('realSize', () => {
     expect(r.h).toBeCloseTo(15);
   });
 });
+
+describe('realSize safety', () => {
+  it('trusts a labeled height even when the cutout is odd (Geo with branches)', () => {
+    const r = realSize({ kind: 'object', heightIn: 9.75, widthIn: 5.5, depthIn: 5, sizeSure: true }, 1.1);
+    expect(r.rule).toBe('height');
+    expect(r.h).toBeCloseTo(9.75);
+  });
+  it('does not turn an object for a small mismatch (Folded Vases with props)', () => {
+    expect(realSize({ kind: 'object', heightIn: 5.25, widthIn: 3, depthIn: 3 }, 992 / 900).h).toBeGreaterThan(4);
+  });
+  it('does not cap a piece when only its height is known (set of jars)', () => {
+    const r = realSize({ kind: 'object', heightIn: 8.5 }, 2);
+    expect(r.w).toBeCloseTo(17);
+  });
+  it('still turns a peapod listed 14 x 5 x 1 lying on its side', () => {
+    expect(realSize({ kind: 'object', heightIn: 14, widthIn: 5, depthIn: 1 }, 2.6).w).toBeCloseTo(14);
+  });
+});

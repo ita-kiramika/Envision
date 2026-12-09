@@ -79,6 +79,7 @@ interface ProductRow {
   product_url: string;
   kind: 'object' | 'wall';
   dims_text: string | null;
+  dims_status: string | null;
   description: string | null;
 }
 
@@ -87,7 +88,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,product_url,kind,dims_text,description')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,product_url,kind,dims_text,dims_status,description')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -95,8 +96,9 @@ export async function fetchProducts(): Promise<Product[]> {
         name: r.name,
         artist: r.artist,
         heightIn: Number(r.height_in),
-        widthIn: r.width_in ?? undefined,
-        depthIn: r.depth_in ?? undefined,
+        widthIn: r.width_in != null ? Number(r.width_in) : undefined,
+        depthIn: r.depth_in != null ? Number(r.depth_in) : undefined,
+        sizeSure: r.dims_status === 'labeled' || r.dims_status === 'confirmed',
         price: r.price ?? undefined,
         cutout: r.cutout_url,
         url: r.product_url,
