@@ -204,6 +204,7 @@ def test_dark_painting_with_bright_blocks_is_not_cut_to_one_block(monkeypatch):
     face = np.zeros(img.shape[:2], np.uint8)
     face[100:260, 280:420] = 255  # background removal picks out the bright cluster
     monkeypatch.setattr(cutout, "_mask", lambda rgb: face)
+    monkeypatch.setattr(cutout, "_best_rectangle", lambda rgb: None)  # as in the real photo
     out, how = cutout.make_wall_cutout(_jpg(img), 450, None)
     d = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_UNCHANGED)
     assert how == "full"
