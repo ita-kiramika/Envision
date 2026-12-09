@@ -11,6 +11,7 @@ export interface FixRow {
   cutout_photo: string | null;
   cutout_boxes: Box[] | null;
   cutout_url: string | null;
+  cutout_prev_url?: string | null;
   cutout_status: string;
   kind?: string;
 }
@@ -97,6 +98,13 @@ export function FixPicture({ db, row, onDone }: { db: SupabaseClient; row: FixRo
     }
   };
 
+  const undo = async () => {
+    setErr('');
+    const { error } = await db.rpc('admin_undo_cutout', { p_id: row.id });
+    if (error) return setErr(`Couldn't go back: ${error.message}`);
+    onDone(`${row.name} is back to its earlier cutout.`);
+  };
+
   const shown = draft ? [...boxes, draft] : boxes;
   return (
     <div className="fixpic">
@@ -148,6 +156,11 @@ export function FixPicture({ db, row, onDone }: { db: SupabaseClient; row: FixRo
         {boxes.length > 0 && state !== 'working' && (
           <button className="link" onClick={() => setBoxes([])}>
             Clear {boxes.length === 1 ? 'box' : `${boxes.length} boxes`}
+          </button>
+        )}
+        {(result || row.cutout_prev_url) && state !== 'working' && (
+          <button className="link" onClick={undo}>
+            Go back to the earlier cutout
           </button>
         )}
         {result && (

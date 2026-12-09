@@ -162,9 +162,16 @@ function storageKey(id: string): string {
   return `${base || "piece"}-${h.toString(36)}`;
 }
 
+/** A set (cups, a pair, "Vases") keeps every part of the photo; a single piece keeps only the main object. */
+export function isSet(name: string | null | undefined): boolean {
+  const n = (name ?? "").toLowerCase();
+  return /\b(set|pair|trio|duo|collection)\b|\(\s*\d+\s*\)|\b\d+\s*(pc|pcs|piece|pieces)\b/.test(n) ||
+    /\b(vases|cups|mugs|bowls|plates|jars|tumblers|candlesticks|candleholders|bottles|planters|dishes|coasters|egg cups)\b/.test(n);
+}
+
 async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
   const aiUrl = Deno.env.get("AI_URL")?.replace(/\/$/, "");
-  let q = db.from("products").select("id,kind,image_url,height_in,width_in,cutout_photo,cutout_boxes")
+  let q = db.from("products").select("id,name,kind,image_url,height_in,width_in,cutout_photo,cutout_boxes,cutout_url")
     .in("cutout_status", ["pending"]).not("image_url", "is", null);
   if (onlyId) q = q.eq("id", onlyId); // asked for from admin
   // Otherwise only pieces whose type is settled (confirmed, or clear from the listing): a wrong guess makes a wrong cutout.
@@ -185,7 +192,8 @@ async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           // boxes: Kiramika marked the piece in the photo, so only what's inside is cut out.
-          body: JSON.stringify({ image_url: `${photo}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect, boxes }),
+          // set: a single piece keeps only the main object, so props beside it drop out.
+          body: JSON.stringify({ image_url: `${photo}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect, boxes, set: isSet(p.name as string) }),
         });
         // The photo tool is small: when it's busy or restarting, wait and ask once more.
         let r = await ask().catch(() => null);
@@ -201,12 +209,14 @@ async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
         if (!r.ok) throw new Error(`image ${r.status}`);
         bytes = new Uint8Array(await r.arrayBuffer()); type = "image/webp"; ext = "webp";
       }
-      const path = `${storageKey(p.id)}.${ext}`;
+      // A new file name each time, so the cutout before it stays and admin can go back to it.
+      const path = `${storageKey(p.id)}-${Date.now().toString(36)}.${ext}`;
       const up = await db.storage.from("product-cutouts").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw up.error;
-      const url = db.storage.from("product-cutouts").getPublicUrl(path).data.publicUrl + `?v=${Date.now()}`;
+      const url = db.storage.from("product-cutouts").getPublicUrl(path).data.publicUrl;
       const size = imageSize(bytes);
       await db.from("products").update({
+        cutout_prev_url: p.cutout_url ?? null,
         cutout_url: url, cutout_status: "ready", cutout_image_source: photo,
         cutout_aspect: size ? size.w / size.h : null,
       }).eq("id", p.id);

@@ -96,7 +96,7 @@ function PieceImages() {
   const load = () =>
     db
       .from('products')
-      .select('id,name,artist,kind,cutout_url,cutout_status,product_url,image_url,gallery,cutout_photo,cutout_boxes')
+      .select('id,name,artist,kind,cutout_url,cutout_prev_url,cutout_status,product_url,image_url,gallery,cutout_photo,cutout_boxes')
       .eq('available', true)
       .eq('active', true)
       .order('artist')
