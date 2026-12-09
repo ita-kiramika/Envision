@@ -278,3 +278,38 @@ def test_print_with_a_shape_painted_in_it_is_used_whole(monkeypatch):
     monkeypatch.setattr(cutout, "_best_rectangle", lambda rgb: None)
     out, how = cutout.make_wall_cutout(_jpg(img), 400, None, True)
     assert how == "full"
+
+
+def test_rectangle_far_from_the_listing_shape_is_not_used(monkeypatch):
+    """A white panel on a white wall: the only clear rectangle is the thin shadow beside it. The
+    listing says the piece is square, so the strip is passed over and background removal decides."""
+    from app import cutout
+
+    img = np.full((800, 800, 3), 235, np.uint8)
+    strip = np.float32([[600, 100], [640, 100], [640, 700], [600, 700]])
+    panel = np.zeros(img.shape[:2], np.uint8)
+    panel[100:700, 100:700] = 255
+    monkeypatch.setattr(cutout, "_on_backdrop", lambda rgb: ("rectangle", strip))
+    monkeypatch.setattr(cutout, "_best_rectangle", lambda rgb: strip)
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: panel)
+    out, how = cutout.make_wall_cutout(_jpg(img), 400, 1.0, True)
+    d = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert how == "rectangle"
+    assert abs(d.shape[1] / d.shape[0] - 1.0) < 0.05
+
+
+def test_print_hanging_in_a_room_is_cut_to_its_rectangle(monkeypatch):
+    """A print found by background removal in a room photo: cut to the rectangle around it, never the whole room."""
+    from app import cutout
+
+    img = np.full((800, 1000, 3), (180, 200, 210), np.uint8)
+    img[200:600, 300:600] = (40, 90, 160)
+    found = np.zeros(img.shape[:2], np.uint8)
+    found[200:600, 300:600] = 255
+    monkeypatch.setattr(cutout, "_on_backdrop", lambda rgb: None)
+    monkeypatch.setattr(cutout, "_best_rectangle", lambda rgb: None)
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: found)
+    out, how = cutout.make_wall_cutout(_jpg(img), 400, 0.75, True)
+    d = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert how == "rectangle"
+    assert abs(d.shape[1] / d.shape[0] - 0.75) < 0.05

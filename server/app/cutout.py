@@ -240,14 +240,16 @@ def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None
     if found is not None:
         kind, data = found
         if kind == "rectangle":
-            return _webp(_straighten(rgb, data, height, aspect), height), "rectangle"
-        rgba = np.dstack([rgb, data])
-        ys, xs = np.where(data > 8)
-        return _webp(rgba[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], height), "shape"
+            if _fits_listing(data, aspect):
+                return _webp(_straighten(rgb, data, height, aspect), height), "rectangle"
+        else:
+            rgba = np.dstack([rgb, data])
+            ys, xs = np.where(data > 8)
+            return _webp(rgba[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], height), "shape"
 
     # Rectangular art: candidate four-sided shapes from edges, scored by how much detail is inside.
     best = _best_rectangle(rgb)
-    if best is not None:
+    if best is not None and _fits_listing(best, aspect):
         return _webp(_straighten(rgb, best, height, aspect), height), "rectangle"
 
     shape_ok = aspect is None or not (0.2 < aspect < 5) or abs(np.log((W / H) / aspect)) < 0.25
@@ -264,12 +266,18 @@ def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None
         raise ValueError("No piece found in the photo.")
     if area > 0.95 * H * W or (shape_ok and _touches_edges(m) >= 3):
         return _webp(full, height), "full"  # the piece fills the photo already
-    if flat or _echoed_outside(rgb, m):
+    if _echoed_outside(rgb, m) or (flat and area < 0.15 * H * W):
         # The "object" is one bright patch of a painting: its colours turn up all over the rest of
-        # the photo, which a wall or a room around a shaped piece doesn't do.
+        # the photo, which a wall or a room around a shaped piece doesn't do. (A print with a small
+        # thing found in it is the same: a print hanging in a room fills more of the photo.)
         if shape_ok:
             return _webp(full, height), "full"
         raise ValueError("No piece found in the photo.")
+    if flat:
+        # A print, painting or photograph is a rectangle: take the rectangle around what was found.
+        c = max(cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
+        q = _order(cv2.boxPoints(cv2.minAreaRect(c)).astype(np.float32))
+        return _webp(_straighten(rgb, q, height, aspect), height), "rectangle"
 
     rgba = _cut(rgb)
     rgba[..., 3] = np.where(m > 0, rgba[..., 3], 0)
@@ -291,6 +299,19 @@ def _straighten(rgb: np.ndarray, q: np.ndarray, height: int, aspect: float | Non
     flat = flat[t:-t, t:-t]
     oh, ow = flat.shape[:2]
     return np.dstack([flat, np.full((oh, ow), 255, np.uint8)])
+
+
+def _fits_listing(q: np.ndarray, aspect: float | None) -> bool:
+    """False when a found rectangle is far from the listing's shape (a shadow strip beside a white
+    panel, say). Either way round counts, since listings don't always say which number is the height."""
+    if not aspect or not (0.2 < aspect < 5):
+        return True
+    w = (np.linalg.norm(q[1] - q[0]) + np.linalg.norm(q[2] - q[3])) / 2
+    h = (np.linalg.norm(q[3] - q[0]) + np.linalg.norm(q[2] - q[1])) / 2
+    if h <= 0 or w <= 0:
+        return False
+    r = abs(np.log((w / h) / aspect))
+    return min(r, abs(np.log((h / w) / aspect))) < 0.5
 
 
 def _echoed_outside(rgb: np.ndarray, m: np.ndarray) -> bool:
