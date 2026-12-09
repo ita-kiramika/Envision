@@ -4,6 +4,7 @@ import { Stage } from './components/Stage';
 import { Uploader } from './components/Uploader';
 import { TouchUp, type Area } from './components/TouchUp';
 import { CalibratePanel } from './components/CalibratePanel';
+import { HowItWorks } from './components/HowItWorks';
 import { ProductTray } from './components/ProductTray';
 import { ConsultForm } from './components/ConsultForm';
 import { ProductDetails } from './components/ProductDetails';
@@ -17,9 +18,9 @@ import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'place';
+// Cleaning up the photo ('touchup') is optional, so it isn't a numbered step: it opens from a button.
 const STEPS: { id: Step; label: string; short: string }[] = [
   { id: 'photo', label: 'Photo', short: 'Photo' },
-  { id: 'touchup', label: 'Tidy up', short: 'Tidy up' },
   { id: 'scale', label: 'Measure', short: 'Measure' },
   { id: 'place', label: 'Choose pieces', short: 'Pieces' },
 ];
@@ -170,10 +171,10 @@ export default function App() {
     setPlaced(r.placed);
     setRoomId(r.id);
     track('room_reopened');
-    setStep(labeled(r.cals).length ? 'place' : r.cals.length ? 'scale' : 'touchup');
+    setStep(labeled(r.cals).length ? 'place' : 'scale');
   };
 
-  const stepIdx = STEPS.findIndex((s) => s.id === step);
+  const stepIdx = step === 'touchup' ? 0 : STEPS.findIndex((s) => s.id === step);
   const detailProduct = details ? byId.get(details) : undefined;
 
   return (
@@ -224,6 +225,7 @@ export default function App() {
 
       {step === 'photo' || !room ? (
         <>
+          <HowItWorks />
           <Uploader
             onPhoto={(r) => {
               track('photo_added');
@@ -231,7 +233,7 @@ export default function App() {
               name.current = roomName();
               setHistory([r]);
               setRoomId(uid());
-              setStep('touchup');
+              setStep('scale');
             }}
           />
           <SavedRooms onOpen={openSaved} />
@@ -249,6 +251,7 @@ export default function App() {
             }
           }}
           onUndo={() => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h))}
+          doneLabel={labeled(cals).length ? 'Back to your pieces' : 'Next: measure'}
           onDone={() => setStep(labeled(cals).length ? 'place' : 'scale')}
           areas={areas}
           setAreas={setAreas}
@@ -303,6 +306,7 @@ export default function App() {
                 calibrations={cals}
                 active={activeCal}
                 room={room}
+                onCleanUp={() => setStep('touchup')}
                 onSelect={setActiveCal}
                 onChange={setCals}
                 onDone={() => {
@@ -367,7 +371,7 @@ export default function App() {
                   <p className="note small">Your room is saved on this device, so you can come back to it later.</p>
                   <div className="row wrapgap">
                     <button className="link" onClick={() => setStep('touchup')}>
-                      Tidy up photo
+                      Clean up photo
                     </button>
                     <button className="link" onClick={() => setStep('scale')}>
                       Redo measurement

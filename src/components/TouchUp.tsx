@@ -10,6 +10,8 @@ interface Props {
   onChange: (r: RoomPhoto, label: string) => void;
   onUndo: () => void;
   onDone: () => void;
+  /** The main button's words: "Next: measure", or a way back when the room is already measured. */
+  doneLabel?: string;
   /** Circled areas and their notes. Kept by the parent so they survive moving between steps. */
   areas: Area[];
   setAreas: React.Dispatch<React.SetStateAction<Area[]>>;
@@ -58,7 +60,7 @@ function centerOf(shapes: Shape[]): Pt {
  * "Remove it" is erased by the photo tool. Other notes ("paint the wall white") use an
  * image model on the photo tool when it's switched on; otherwise they go to our team.
  */
-export function TouchUp({ room, canUndo, onChange, onUndo, onDone, areas, setAreas }: Props) {
+export function TouchUp({ room, canUndo, onChange, onUndo, onDone, doneLabel = 'Next: measure', areas, setAreas }: Props) {
   const view = useRef<HTMLCanvasElement>(null);
   const live = useRef<Shape | null>(null);
   const imgs = useRef(new Map<string, HTMLImageElement>());
@@ -279,7 +281,7 @@ export function TouchUp({ room, canUndo, onChange, onUndo, onDone, areas, setAre
 
       <aside className="side">
         <div className="card">
-          <h2>Tidy up your photo</h2>
+          <h2>Clean up your photo</h2>
 
           {preview ? (
             <div className="preview-box">
@@ -386,7 +388,7 @@ export function TouchUp({ room, canUndo, onChange, onUndo, onDone, areas, setAre
           </div>
 
           <button className="btn primary wide" disabled={!!busy || !!preview} onClick={onDone}>
-            Next: measure
+            {doneLabel}
           </button>
         </div>
       </aside>

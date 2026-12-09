@@ -8,6 +8,8 @@ interface Props {
   calibrations: Calibration[];
   active: number | null;
   room: { width: number; height: number };
+  /** Opens the optional photo clean-up. */
+  onCleanUp?: () => void;
   onSelect: (i: number | null) => void;
   onChange: (c: Calibration[]) => void;
   onDone: () => void;
@@ -33,7 +35,7 @@ function Pick({ onPick }: { onPick: (r: Ref | null) => void }) {
  * Step 3. Say what you'll measure (a door is best), then draw it. Every line's height
  * stays editable, so picking the wrong thing is never a dead end.
  */
-export function CalibratePanel({ calibrations, active, room, onSelect, onChange, onDone }: Props) {
+export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect, onChange, onDone }: Props) {
   const cur = active != null ? calibrations[active] : null;
   const ready = labeled(calibrations).length > 0;
   const unlabeled = calibrations.findIndex((c) => !(c.inches > 0));
@@ -178,6 +180,15 @@ export function CalibratePanel({ calibrations, active, room, onSelect, onChange,
         </p>
       ))}
       {unlabeled >= 0 && active !== unlabeled && <p className="error">Line {unlabeled + 1} needs a height. Tap it to add one.</p>}
+
+      {onCleanUp && active == null && (
+        <p className="note small">
+          Something in the way, or photo too dark?{' '}
+          <button className="link" onClick={onCleanUp}>
+            Clean up photo
+          </button>
+        </p>
+      )}
 
       {ready && labeled(calibrations).length === 1 && active == null ? (
         <div className="row wrapgap">
