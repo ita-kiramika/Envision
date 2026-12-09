@@ -189,6 +189,27 @@ def test_dark_print_on_dark_backdrop_is_found():
     assert d[:, :, :3].mean() > 25  # the print, not the black backdrop
 
 
+def test_dark_painting_with_bright_blocks_is_not_cut_to_one_block(monkeypatch):
+    """A dark painting shot edge to edge, with bright blocks scattered over it: its dark edges
+    look like a plain backdrop, but the blocks are all part of the art, so the photo is the piece."""
+    from app import cutout
+
+    rng = np.random.default_rng(2)
+    img = rng.integers(18, 40, (900, 640, 3)).astype(np.uint8)  # dark, textured paint
+    img[100:260, 280:420] = (60, 70, 200)  # a bright face-like cluster (BGR red)
+    img[160:200, 330:380] = (150, 170, 190)
+    for y, x in ((40, 60), (300, 80), (420, 500), (600, 200), (700, 450), (800, 90), (520, 300), (150, 560)):
+        img[y : y + 50, x : x + 50] = (50, 60, 170)
+    img[760:900, 300:640] = (55, 50, 160)  # red rows along the bottom
+    face = np.zeros(img.shape[:2], np.uint8)
+    face[100:260, 280:420] = 255  # background removal picks out the bright cluster
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: face)
+    out, how = cutout.make_wall_cutout(_jpg(img), 450, None)
+    d = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert how == "full"
+    assert abs(d.shape[1] / d.shape[0] - 640 / 900) < 0.02
+
+
 def test_painting_that_fills_the_photo_is_used_whole(monkeypatch):
     """A painting shot edge to edge: nothing stands out from a background, so the photo is the piece."""
     from app import cutout
@@ -223,3 +244,20 @@ def test_main_only_drops_a_prop_beside_the_piece_but_keeps_what_touches_it():
     a[60:280, 400:450] = 255  # wine bottle beside it
     out = _main_only(a)
     assert out[200, 160] == 255 and out[60, 152] == 255 and out[200, 420] == 0
+
+
+def test_shaped_piece_on_a_wall_is_still_cut_out(monkeypatch):
+    """A red plate on a beige wall: its colour doesn't turn up around it, so it's cut out as a shape."""
+    from app import cutout
+
+    img = np.full((800, 800, 3), (170, 190, 205), np.uint8)  # beige wall (BGR)
+    img[600:] = (90, 110, 130)  # floor
+    cv2.circle(img, (400, 300), 120, (40, 50, 190), -1)
+    plate = np.zeros(img.shape[:2], np.uint8)
+    cv2.circle(plate, (400, 300), 120, 255, -1)
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: plate)
+    monkeypatch.setattr(cutout, "_on_backdrop", lambda rgb: None)
+    monkeypatch.setattr(cutout, "_best_rectangle", lambda rgb: None)
+    monkeypatch.setattr(cutout, "_cut", lambda rgb: np.dstack([rgb, plate]))
+    out, how = cutout.make_wall_cutout(_jpg(img), 400, 1.0)
+    assert how == "shape"

@@ -262,6 +262,12 @@ def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None
         raise ValueError("No piece found in the photo.")
     if area > 0.95 * H * W or (shape_ok and _touches_edges(m) >= 3):
         return _webp(full, height), "full"  # the piece fills the photo already
+    if _echoed_outside(rgb, m):
+        # The "object" is one bright patch of a painting: its colours turn up all over the rest of
+        # the photo, which a wall or a room around a shaped piece doesn't do.
+        if shape_ok:
+            return _webp(full, height), "full"
+        raise ValueError("No piece found in the photo.")
 
     rgba = _cut(rgb)
     rgba[..., 3] = np.where(m > 0, rgba[..., 3], 0)
@@ -283,6 +289,32 @@ def _straighten(rgb: np.ndarray, q: np.ndarray, height: int, aspect: float | Non
     flat = flat[t:-t, t:-t]
     oh, ow = flat.shape[:2]
     return np.dstack([flat, np.full((oh, ow), 255, np.uint8)])
+
+
+def _echoed_outside(rgb: np.ndarray, m: np.ndarray) -> bool:
+    """True when the found object's strong colours also cover more than 5% of the photo around
+    it, which means it is a part of a painting rather than a piece on a wall."""
+    H, W = m.shape
+    k = min(1.0, 400 / max(H, W))
+    size = (max(1, round(W * k)), max(1, round(H * k)))
+    lab = cv2.cvtColor(cv2.resize(rgb, size, interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2LAB).astype(np.float32)
+    inside = cv2.resize(m, size, interpolation=cv2.INTER_NEAREST) > 0
+    near = cv2.dilate(inside.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    ab = lab[..., 1:] - 128
+    colourful = np.linalg.norm(ab, axis=2) > 18
+    obj = ab[inside & colourful]
+    if len(obj) < 0.2 * max(1, inside.sum()):
+        return False  # a mostly plain piece: colour says nothing
+    hues = np.arctan2(obj[:, 1], obj[:, 0])
+    hist, edges = np.histogram(hues, bins=24, range=(-np.pi, np.pi))
+    main = hist >= 0.15 * len(obj)  # the piece's main hues
+    out = ~near
+    if out.sum() < 0.1 * out.size:
+        return False
+    oh = np.arctan2(ab[..., 1], ab[..., 0])
+    idx = np.clip(np.digitize(oh, edges) - 1, 0, 23)
+    echo = out & colourful & main[idx]
+    return echo.sum() > 0.05 * out.sum()
 
 
 def _touches_edges(m: np.ndarray) -> int:
@@ -338,6 +370,13 @@ def _on_backdrop(rgb: np.ndarray):
         if score > best_score:
             best, best_score = one, score
     if best is None:
+        return None
+    # A real backdrop is empty apart from the piece. When much else stands out from it outside
+    # the piece (more blocks of the same painting), the "backdrop" is part of the art: let the
+    # other checks decide.
+    near = cv2.dilate(best, np.ones((2 * r + 1, 2 * r + 1), np.uint8)) > 0
+    outside = (labels > 0) & ~near
+    if outside.sum() > 0.02 * max(1, (~near).sum()):
         return None
     m = best
     area = int(m.sum())
