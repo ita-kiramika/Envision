@@ -1,5 +1,9 @@
 name: CI
-on: [pull_request]
+on:
+  pull_request:
+  push:
+    branches: ['test/**']
+  workflow_dispatch:
 jobs:
   web:
     runs-on: ubuntu-latest

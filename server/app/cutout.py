@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import os
 import threading
 import urllib.parse
 import urllib.request
@@ -18,14 +19,38 @@ _sam_run = threading.Lock()
 ALLOWED_HOSTS = {"static.wixstatic.com"}
 
 
+# BiRefNet (MIT licence) finds edges and dark pieces better than the older ISNet model.
+# The lite version runs on the free CPU server. It downloads on first use; if that fails, ISNet is used.
+MODEL = os.environ.get("CUTOUT_MODEL", "birefnet-general-lite")
+
+
 def _rembg():
     global _session
     with _lock:
         if _session is None:
             from rembg import new_session
 
-            _session = new_session("isnet-general-use")
+            try:
+                _session = new_session(MODEL)
+            except Exception:  # noqa: BLE001 - fall back to the model shipped in the image
+                _session = new_session("isnet-general-use")
     return _session
+
+
+def _mask(rgb: np.ndarray) -> np.ndarray:
+    """0-255 mask of the main subject, from the background remover."""
+    from PIL import Image
+    from rembg import remove
+
+    return np.array(remove(Image.fromarray(rgb), session=_rembg(), only_mask=True))
+
+
+def _cut(rgb: np.ndarray) -> np.ndarray:
+    """RGBA with the background removed (soft edges kept)."""
+    from PIL import Image
+    from rembg import remove
+
+    return np.array(remove(Image.fromarray(rgb), session=_rembg()))
 
 
 def _sam_session():
@@ -56,18 +81,19 @@ def fetch_store_image(url: str) -> bytes:
         return r.read(25 * 1024 * 1024)
 
 
-def make_cutout(raw: bytes, height: int = 900) -> bytes:
+def make_cutout(raw: bytes, height: int = 900, is_set: bool | None = None) -> bytes:
+    """is_set False: one piece, so only the main object is kept (props beside it are dropped).
+    True or unknown: separate parts of similar size are kept, so a set of cups stays a set."""
     from PIL import Image
-    from rembg import remove
     from scipy.ndimage import binary_fill_holes
 
     src = Image.open(io.BytesIO(raw)).convert("RGB")
-    rgba = np.array(remove(src, session=_rembg()))
+    rgba = _cut(np.array(src))
     a = rgba[..., 3]
     solid = binary_fill_holes(a > 128)
     a = np.where(solid & (a < 128), 255, a).astype(np.uint8)  # glaze highlights read as holes
     a = cv2.erode(a, np.ones((3, 3), np.uint8))  # trim the background fringe
-    a = _drop_specks(a)
+    a = _main_only(a) if is_set is False else _drop_specks(a)
     rgba[..., 3] = a
     # Crop where the piece is solid, so a faint shadow under it doesn't add to its height.
     ys, xs = np.where(a > 128)
@@ -92,6 +118,23 @@ def _drop_specks(a: np.ndarray) -> np.ndarray:
     keep[1:] = areas >= 0.2 * areas.max()
     solid = keep[labels]
     near = cv2.dilate(solid.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0  # keep soft edges of kept bits
+    return np.where(near, a, 0).astype(np.uint8)
+
+
+def _main_only(a: np.ndarray) -> np.ndarray:
+    """Keeps the largest object and anything touching it (a branch in a vase), and drops
+    separate objects beside it (a wine bottle next to a vase)."""
+    solid = (a > 128).astype(np.uint8)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(solid)
+    if n <= 2:
+        return a
+    big = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    gap = max(3, round(0.01 * float(np.hypot(*a.shape))))
+    reach = cv2.dilate((labels == big).astype(np.uint8), np.ones((2 * gap + 1, 2 * gap + 1), np.uint8)) > 0
+    keep = np.zeros(n, bool)
+    keep[np.unique(labels[reach & (solid > 0)])] = True
+    keep[0] = False
+    near = cv2.dilate(keep[labels].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     return np.where(near, a, 0).astype(np.uint8)
 
 
@@ -170,13 +213,15 @@ def _order(pts: np.ndarray) -> np.ndarray:
 def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None) -> tuple[bytes, str]:
     """Wall art from a store photo, which is often the piece hanging in a room.
     - Already transparent: crop to the piece.
+    - On a plain backdrop (even a dark print on a dark backdrop): found by its colour
+      difference from the backdrop, then straightened if it's rectangular.
     - Rectangular (framed print, canvas): find its four corners and straighten it, so a photo
       taken at an angle comes out square-on. `aspect` (width / height from the listing) fixes
       the shape when known.
     - Any other shape (plates, a fish): background removal, like tabletop pieces.
-    Returns (webp bytes, how) where how is 'transparent', 'rectangle' or 'shape'."""
+    - The art fills the whole photo (a painting shot edge to edge): the photo is the piece.
+    Returns (webp bytes, how) where how is 'transparent', 'rectangle', 'shape' or 'full'."""
     from PIL import Image
-    from rembg import remove
 
     src = Image.open(io.BytesIO(raw))
     if src.mode in ("RGBA", "LA", "P"):
@@ -187,40 +232,127 @@ def make_wall_cutout(raw: bytes, height: int = 1200, aspect: float | None = None
             return _webp(rgba[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], height), "transparent"
     rgb = np.array(src.convert("RGB"))
     H, W = rgb.shape[:2]
+    full = np.dstack([rgb, np.full((H, W), 255, np.uint8)])
+
+    found = _on_backdrop(rgb)
+    if found is not None:
+        kind, data = found
+        if kind == "rectangle":
+            return _webp(_straighten(rgb, data, height, aspect), height), "rectangle"
+        rgba = np.dstack([rgb, data])
+        ys, xs = np.where(data > 8)
+        return _webp(rgba[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], height), "shape"
 
     # Rectangular art: candidate four-sided shapes from edges, scored by how much detail is inside.
     best = _best_rectangle(rgb)
     if best is not None:
-        q = best
-        w = (np.linalg.norm(q[1] - q[0]) + np.linalg.norm(q[2] - q[3])) / 2
-        h = (np.linalg.norm(q[3] - q[0]) + np.linalg.norm(q[2] - q[1])) / 2
-        if aspect and 0.2 < aspect < 5 and abs(np.log((w / h) / aspect)) < 0.35:
-            w = h * aspect  # trust the listing's shape over a slanted photo
-        oh = height
-        ow = max(1, round(oh * w / h))
-        M = cv2.getPerspectiveTransform(q, np.float32([[0, 0], [ow, 0], [ow, oh], [0, oh]]))
-        flat = cv2.warpPerspective(rgb, M, (ow, oh), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-        t = max(1, round(0.006 * min(ow, oh)))  # trim so no sliver of wall shows at the edges
-        flat = flat[t:-t, t:-t]
-        oh, ow = flat.shape[:2]
-        return _webp(np.dstack([flat, np.full((oh, ow), 255, np.uint8)]), height), "rectangle"
+        return _webp(_straighten(rgb, best, height, aspect), height), "rectangle"
 
-    mask = np.array(remove(Image.fromarray(rgb), session=_rembg(), only_mask=True))
-    m = (mask > 128).astype(np.uint8)
+    shape_ok = aspect is None or not (0.2 < aspect < 5) or abs(np.log((W / H) / aspect)) < 0.25
+    m = (_mask(rgb) > 128).astype(np.uint8)
     n, labels, stats, _ = cv2.connectedComponentsWithStats(m)
     if n > 1:
         big = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
         m = (labels == big).astype(np.uint8)
     area = int(m.sum())
     if area < 0.02 * H * W:
+        # Nothing stands out from a background: a painting photographed edge to edge.
+        if shape_ok:
+            return _webp(full, height), "full"
         raise ValueError("No piece found in the photo.")
-    if area > 0.95 * H * W:  # the piece fills the photo already
-        return _webp(np.dstack([rgb, np.full((H, W), 255, np.uint8)]), height), "rectangle"
+    if area > 0.95 * H * W or (shape_ok and _touches_edges(m) >= 3):
+        return _webp(full, height), "full"  # the piece fills the photo already
 
-    rgba = np.array(remove(Image.fromarray(rgb), session=_rembg()))
+    rgba = _cut(rgb)
     rgba[..., 3] = np.where(m > 0, rgba[..., 3], 0)
     ys, xs = np.where(rgba[..., 3] > 8)
     return _webp(rgba[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], height), "shape"
+
+
+def _straighten(rgb: np.ndarray, q: np.ndarray, height: int, aspect: float | None) -> np.ndarray:
+    """Warps the four corners q (tl, tr, br, bl) to a flat, square-on RGBA picture."""
+    w = (np.linalg.norm(q[1] - q[0]) + np.linalg.norm(q[2] - q[3])) / 2
+    h = (np.linalg.norm(q[3] - q[0]) + np.linalg.norm(q[2] - q[1])) / 2
+    if aspect and 0.2 < aspect < 5 and abs(np.log((w / h) / aspect)) < 0.35:
+        w = h * aspect  # trust the listing's shape over a slanted photo
+    oh = height
+    ow = max(1, round(oh * w / h))
+    M = cv2.getPerspectiveTransform(q.astype(np.float32), np.float32([[0, 0], [ow, 0], [ow, oh], [0, oh]]))
+    flat = cv2.warpPerspective(rgb, M, (ow, oh), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    t = max(1, round(0.006 * min(ow, oh)))  # trim so no sliver of wall shows at the edges
+    flat = flat[t:-t, t:-t]
+    oh, ow = flat.shape[:2]
+    return np.dstack([flat, np.full((oh, ow), 255, np.uint8)])
+
+
+def _touches_edges(m: np.ndarray) -> int:
+    """How many of the photo's four edges the mask reaches (within 1.5%)."""
+    H, W = m.shape
+    ys, xs = np.where(m > 0)
+    if not len(ys):
+        return 0
+    py, px = max(1, round(0.015 * H)), max(1, round(0.015 * W))
+    return int(ys.min() <= py) + int(xs.min() <= px) + int(ys.max() >= H - 1 - py) + int(xs.max() >= W - 1 - px)
+
+
+def _on_backdrop(rgb: np.ndarray):
+    """A piece on a plain, even backdrop (a studio sheet or a bare wall), found by how far each
+    pixel's colour is from the backdrop's. Works when edges are faint, like a dark print on a
+    dark backdrop. Returns ("rectangle", corners), ("shape", alpha) or None."""
+    from scipy.ndimage import binary_fill_holes
+
+    H, W = rgb.shape[:2]
+    k = min(1.0, 900 / max(H, W))
+    small = cv2.resize(rgb, (round(W * k), round(H * k)), interpolation=cv2.INTER_AREA) if k < 1 else rgb
+    lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).astype(np.float32)
+    h, w = lab.shape[:2]
+    b = max(2, round(0.02 * min(h, w)))
+    sides = [lab[:b].reshape(-1, 3), lab[-b:].reshape(-1, 3), lab[:, :b].reshape(-1, 3), lab[:, -b:].reshape(-1, 3)]
+    meds = np.array([np.median(s, 0) for s in sides])
+    spreads = [float(np.percentile(np.linalg.norm(s - m, axis=1), 90)) for s, m in zip(sides, meds)]
+    # Plain: every side even, and all sides the same colour.
+    if max(spreads) > 14 or np.linalg.norm(meds - meds.mean(0), axis=1).max() > 10:
+        return None
+    back = np.median(np.concatenate(sides), 0)
+    dist = np.linalg.norm(lab - back, axis=2)
+    m = (dist > max(8.0, 1.5 * max(spreads))).astype(np.uint8)
+    r = max(3, round(0.01 * min(h, w)))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((2 * r + 1, 2 * r + 1), np.uint8))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(m)
+    # Of the separate things on the backdrop (art, a sofa below it), take the one with the
+    # most detail inside, weighted a little by size: art has detail, furniture is mostly plain.
+    gray = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY)
+    detail = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
+    best, best_score = None, 0.0
+    for i in range(1, n):
+        frac = stats[i, cv2.CC_STAT_AREA] / (h * w)
+        if frac < 0.03 or frac > 0.95:
+            continue
+        one = binary_fill_holes(labels == i).astype(np.uint8)
+        if _touches_edges(one) >= 2:
+            continue
+        inner = cv2.erode(one, np.ones((7, 7), np.uint8)) > 0
+        d = float(detail[inner].mean()) if inner.any() else 0.0
+        score = (d + 1.0) * frac**0.25
+        if score > best_score:
+            best, best_score = one, score
+    if best is None:
+        return None
+    m = best
+    area = int(m.sum())
+    cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    c = max(cnts, key=cv2.contourArea)
+    # Four-sided (a print or canvas, maybe photographed at an angle): straighten it.
+    q = cv2.approxPolyDP(c, 0.02 * cv2.arcLength(c, True), True)
+    if len(q) == 4 and cv2.isContourConvex(q) and area / max(1.0, cv2.contourArea(q)) >= 0.95:
+        return "rectangle", _order(q.reshape(4, 2).astype(np.float32)) / k
+    rect = cv2.minAreaRect(c)
+    if area / max(1.0, rect[1][0] * rect[1][1]) >= 0.93:
+        return "rectangle", _order(cv2.boxPoints(rect).astype(np.float32)) / k
+    alpha = cv2.resize((m * 255).astype(np.uint8), (W, H), interpolation=cv2.INTER_LINEAR)
+    alpha = cv2.erode(alpha, np.ones((3, 3), np.uint8))
+    return "shape", cv2.GaussianBlur(alpha, (3, 3), 0)
 
 
 def _best_rectangle(rgb: np.ndarray) -> np.ndarray | None:

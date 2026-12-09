@@ -171,3 +171,55 @@ def test_box_crop_cuts_wall_art_to_the_box():
     buf = io.BytesIO(); img.save(buf, "PNG")
     out = Image.open(io.BytesIO(cutout.make_box_crop(buf.getvalue(), [0.25, 0.1, 0.75, 0.9], height=240)))
     assert out.size == (round(200 * 240 / 240), 240)
+
+
+def test_dark_print_on_dark_backdrop_is_found():
+    """A dark print on a near-black backdrop: faint edges, but its colour differs from the backdrop."""
+    from app.cutout import make_wall_cutout
+
+    rng = np.random.default_rng(1)
+    img = np.full((900, 900, 3), 14, np.uint8)
+    art = (rng.integers(25, 60, (500, 400, 3))).astype(np.uint8)  # dark, textured
+    art[200:260, 150:250] = (40, 40, 150)  # a dull red patch (BGR)
+    img[200:700, 250:650] = art
+    out, how = make_wall_cutout(_jpg(img), 500, 0.8)
+    d = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert how == "rectangle"
+    assert abs(d.shape[1] / d.shape[0] - 0.8) < 0.05
+    assert d[:, :, :3].mean() > 25  # the print, not the black backdrop
+
+
+def test_painting_that_fills_the_photo_is_used_whole(monkeypatch):
+    """A painting shot edge to edge: nothing stands out from a background, so the photo is the piece."""
+    from app import cutout
+
+    img = np.zeros((600, 450, 3), np.uint8)
+    img[:300] = (20, 30, 25)
+    img[300:] = (150, 190, 200)
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: np.zeros(rgb.shape[:2], np.uint8))
+    out, how = cutout.make_wall_cutout(_jpg(img), 400, None)
+    d = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert how == "full" and d.shape[0] == 400 and abs(d.shape[1] - 300) <= 1
+
+
+def test_room_photo_with_nothing_found_still_fails(monkeypatch):
+    """When the listing says the piece is a different shape from the photo, don't pass the whole photo off as the art."""
+    from app import cutout
+
+    img = np.zeros((600, 900, 3), np.uint8)
+    img[:400] = (200, 210, 220)
+    img[400:] = (60, 90, 120)
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: np.zeros(rgb.shape[:2], np.uint8))
+    with pytest.raises(ValueError):
+        cutout.make_wall_cutout(_jpg(img), 400, 0.5)
+
+
+def test_main_only_drops_a_prop_beside_the_piece_but_keeps_what_touches_it():
+    from app.cutout import _main_only
+
+    a = np.zeros((300, 600), np.uint8)
+    a[100:280, 100:220] = 255  # vase
+    a[40:101, 150:156] = 255  # branch in the vase (touching)
+    a[60:280, 400:450] = 255  # wine bottle beside it
+    out = _main_only(a)
+    assert out[200, 160] == 255 and out[60, 152] == 255 and out[200, 420] == 0

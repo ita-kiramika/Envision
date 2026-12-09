@@ -11,8 +11,14 @@ export async function readRoomPhoto(file: File, maxSide = 2400): Promise<RoomPho
   try {
     bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    // Safari opens iPhone HEIC photos; most other browsers can't yet.
-    throw new Error(heic ? HEIC_HELP : 'We could not open that photo. Please try a JPG or PNG.');
+    if (!heic) throw new Error('We could not open that photo. Please try a JPG or PNG.');
+    // Safari opens iPhone HEIC photos; other browsers get it converted here. The converter
+    // (about 1 MB) loads only now, when someone picks an iPhone photo.
+    try {
+      bmp = await createImageBitmap(await heicToJpeg(file), { imageOrientation: 'from-image' });
+    } catch {
+      throw new Error(HEIC_HELP);
+    }
   }
   const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * k);
@@ -26,8 +32,15 @@ export async function readRoomPhoto(file: File, maxSide = 2400): Promise<RoomPho
   return { src: URL.createObjectURL(blob), width: w, height: h };
 }
 
+/** Converts an iPhone HEIC photo to JPEG in the browser (first image of a burst or live photo). */
+export async function heicToJpeg(file: Blob): Promise<Blob> {
+  const { default: heic2any } = await import('heic2any');
+  const out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+  return Array.isArray(out) ? out[0] : out;
+}
+
 export const HEIC_HELP =
-  "This browser can't open iPhone HEIC photos yet. Open this page in Safari, or send yourself the photo as a JPG " +
+  "We couldn't open this iPhone photo. Open this page in Safari, or send yourself the photo as a JPG " +
   '(on iPhone, share it from Photos by email or AirDrop to a Mac; on a Mac, open it in Preview and choose File, Export, JPEG).';
 
 /** True for HEIC/HEIF photos, by type, name or the file's own header (some browsers give no type). */

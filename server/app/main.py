@@ -162,6 +162,7 @@ class CutoutIn(BaseModel):
     kind: str = "object"  # "object" (stands on a surface) or "wall"
     aspect: float | None = None  # width / height from the listing, for wall art
     boxes: list[list[float]] | None = None  # boxes around the piece, as fractions of the photo
+    set: bool | None = None  # False: one piece, keep only the main object; True: a set, keep every part
 
 
 @app.post("/api/cutout")
@@ -176,7 +177,7 @@ async def make_cutout(request: Request, body: CutoutIn):
         elif body.kind == "wall":
             webp, how = await run_in_threadpool(cutout.make_wall_cutout, raw, 1200, body.aspect)
         else:
-            webp, how = await run_in_threadpool(cutout.make_cutout, raw), "shape"
+            webp, how = await run_in_threadpool(cutout.make_cutout, raw, 900, body.set), "shape"
     except ValueError as e:
         raise HTTPException(400, str(e))
     return Response(webp, media_type="image/webp", headers={"x-cutout": how})
