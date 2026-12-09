@@ -3,7 +3,7 @@ import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
 import { columnsBox, stripTransform, wallColumns } from '../lib/perspective';
-import { barPlace, clampNudge, dragAngle, nudgeWords, resizeNudge } from '../lib/handles';
+import { barPlace, loupeBox, clampNudge, dragAngle, nudgeWords, resizeNudge } from '../lib/handles';
 import { PieceBar } from './PieceBar';
 
 export type Mode = 'calibrate' | 'arrange';
@@ -373,20 +373,7 @@ function Loupe({ at, room, lines, view }: {
 }) {
   const R = 64; // screen px
   const Z = 3; // how much it magnifies
-  const gap = 36;
-  const sx = at.x / view.k + view.ox;
-  const sy = at.y / view.k + view.oy;
-  let left: number, top: number;
-  if (sy - view.oy >= 2 * R + gap) {
-    left = sx - R;
-    top = sy - 2 * R - gap;
-  } else {
-    // Near the top: beside the finger, on the side with more room.
-    left = sx - view.ox > view.w / 2 ? sx - 2 * R - gap : sx + gap;
-    top = sy - R;
-  }
-  left = Math.max(view.ox, Math.min(view.ox + view.w - 2 * R, left));
-  top = Math.max(view.oy, Math.min(view.oy + view.h - 2 * R, top));
+  const { left, top } = loupeBox({ x: at.x / view.k + view.ox, y: at.y / view.k + view.oy }, view, R, 36);
   const half = (R * view.k) / Z;
   return (
     <div className="loupe" style={{ left, top, width: 2 * R, height: 2 * R }} aria-hidden="true">

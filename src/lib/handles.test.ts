@@ -62,3 +62,29 @@ describe('resizeNudge on a small piece', () => {
     expect(resizeNudge({ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 0, y: 0 }, 0, 140)).toBe(-14);
   });
 });
+
+import { loupeBox } from './handles';
+describe('loupeBox', () => {
+  const view = { ox: 10, oy: 10, w: 450, h: 300 };
+  const overlaps = (b: { left: number; top: number }, at: { x: number; y: number }) =>
+    at.x > b.left && at.x < b.left + 128 && at.y > b.top && at.y < b.top + 128;
+  it('sits above the finger when there is room', () => {
+    const at = { x: 200, y: 250 };
+    const b = loupeBox(at, view, 64, 36);
+    expect(b).toEqual({ left: 136, top: 86 });
+    expect(overlaps(b, at)).toBe(false);
+  });
+  it('moves beside the finger near the top, away from the edge', () => {
+    const left = loupeBox({ x: 60, y: 40 }, view, 64, 36);
+    expect(left.left).toBe(96); // to the right
+    const right = loupeBox({ x: 420, y: 40 }, view, 64, 36);
+    expect(right.left).toBe(256); // to the left
+    expect(overlaps(left, { x: 60, y: 40 })).toBe(false);
+    expect(overlaps(right, { x: 420, y: 40 })).toBe(false);
+  });
+  it('stays on the photo', () => {
+    const b = loupeBox({ x: 15, y: 305 }, view, 64, 36);
+    expect(b.left).toBeGreaterThanOrEqual(10);
+    expect(b.top + 128).toBeLessThanOrEqual(310);
+  });
+});

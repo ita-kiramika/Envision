@@ -61,3 +61,26 @@ export function nudgeWords(n: number): string {
   if (!n) return 'True size';
   return `${n > 0 ? '+' : ''}${n}%`;
 }
+
+/**
+ * Where the measuring magnifier goes, in stage px, for a finger at `at`: centred above the
+ * finger, or beside it (on the roomier side) when there's no room above. Kept on the photo.
+ */
+export function loupeBox(
+  at: { x: number; y: number },
+  view: { ox: number; oy: number; w: number; h: number },
+  r: number,
+  gap: number,
+): { left: number; top: number } {
+  let left: number, top: number;
+  if (at.y - view.oy >= 2 * r + gap) {
+    left = at.x - r;
+    top = at.y - 2 * r - gap;
+  } else {
+    left = at.x - view.ox > view.w / 2 ? at.x - 2 * r - gap : at.x + gap;
+    top = at.y - r;
+  }
+  left = Math.max(view.ox, Math.min(view.ox + view.w - 2 * r, left));
+  top = Math.max(view.oy, Math.min(view.oy + view.h - 2 * r, top));
+  return { left, top };
+}
