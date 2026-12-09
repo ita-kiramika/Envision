@@ -88,3 +88,19 @@ describe('loupeBox', () => {
     expect(b.top + 128).toBeLessThanOrEqual(310);
   });
 });
+
+import { cornerHandle } from './handles';
+describe('cornerHandle', () => {
+  it('uses the corner for a normal-sized piece', () => {
+    expect(cornerHandle({ x: 0, y: 0, w: 200, h: 100 }, 1)).toEqual({ x: 200, y: 100 });
+  });
+  it('pushes the handle out for a tiny piece, along the diagonal', () => {
+    const c = cornerHandle({ x: 100, y: 100, w: 10, h: 10 }, 1, 28);
+    expect(Math.hypot(c.x - 105, c.y - 105)).toBeCloseTo(28);
+    expect(c.x).toBeCloseTo(c.y);
+  });
+  it('scales with the zoom', () => {
+    const c = cornerHandle({ x: 0, y: 0, w: 10, h: 10 }, 2, 28);
+    expect(Math.hypot(c.x - 5, c.y - 5)).toBeCloseTo(56);
+  });
+});

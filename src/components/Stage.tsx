@@ -3,7 +3,7 @@ import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
 import { columnsBox, stripTransform, wallColumns } from '../lib/perspective';
-import { barPlace, loupeBox, clampNudge, dragAngle, nudgeWords, resizeNudge } from '../lib/handles';
+import { barPlace, cornerHandle, loupeBox, clampNudge, dragAngle, nudgeWords, resizeNudge } from '../lib/handles';
 import { PieceBar } from './PieceBar';
 
 export type Mode = 'calibrate' | 'arrange';
@@ -289,9 +289,16 @@ export function Stage(p: Props) {
                 )}
                 {on && !dragging && p.onNudge && (
                   <g data-handle="size" className="handle" role="img" aria-label="Resize handle: drag to make it bigger or smaller">
-                    <circle cx={box.x + box.w} cy={box.y + box.h} r={u * 22} fill="transparent" />
-                    <circle cx={box.x + box.w} cy={box.y + box.h} r={u * 11} className="handle-dot" strokeWidth={u * 2} />
-                    <path d={resizeIcon(box.x + box.w, box.y + box.h, u)} className="handle-icon" strokeWidth={u * 1.8} />
+                    {(() => {
+                      const c = cornerHandle(box, u);
+                      return (
+                        <>
+                          <circle cx={c.x} cy={c.y} r={u * 22} fill="transparent" />
+                          <circle cx={c.x} cy={c.y} r={u * 11} className="handle-dot" strokeWidth={u * 2} />
+                          <path d={resizeIcon(c.x, c.y, u)} className="handle-icon" strokeWidth={u * 1.8} />
+                        </>
+                      );
+                    })()}
                   </g>
                 )}
                 {on && !dragging && wall && p.onAngle && (

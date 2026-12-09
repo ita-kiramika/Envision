@@ -30,6 +30,21 @@ export function resizeNudge(
   return clampNudge(((1 + startNudge / 100) * ratio - 1) * 100);
 }
 
+/**
+ * Where the resize handle sits for a piece's box: its bottom-right corner, or, for a piece too small
+ * to grab around the handle, pushed out along the same diagonal so the handle stays clear of the piece.
+ * u is one screen pixel in image px; clear is how far (screen px) the corner should be from the centre.
+ */
+export function cornerHandle(box: { x: number; y: number; w: number; h: number }, u: number, clear = 28): { x: number; y: number } {
+  const hx = box.w / 2, hy = box.h / 2;
+  const d = Math.hypot(hx, hy);
+  const need = clear * u;
+  if (d >= need) return { x: box.x + box.w, y: box.y + box.h };
+  if (d < 1e-6) return { x: box.x + need / Math.SQRT2, y: box.y + need / Math.SQRT2 };
+  const s = need / d;
+  return { x: box.x + hx + hx * s, y: box.y + hy + hy * s };
+}
+
 /** New wall angle after dragging the turn handle sideways by dx screen pixels. */
 export function dragAngle(startAngle: number, dxScreen: number): number {
   return clamp(Math.round(startAngle + dxScreen * 0.35), -ANGLE_MAX, ANGLE_MAX);

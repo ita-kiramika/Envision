@@ -19,11 +19,30 @@ export async function enhanceInBrowser(room: RoomPhoto): Promise<RoomPhoto> {
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(img, 0, 0, w, h);
   const id = ctx.getImageData(0, 0, w, h);
-  const out = enhancePixels(id.data, w, h);
+  const out = await enhanceOffThread(id.data, w, h);
   id.data.set(out);
   ctx.putImageData(id, 0, 0);
   const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('enhance failed'))), 'image/jpeg', 0.92));
   return { src: URL.createObjectURL(blob), width: w, height: h };
+}
+
+/** Runs enhancePixels in a worker when the browser allows it, otherwise right here. */
+async function enhanceOffThread(data: Uint8ClampedArray, w: number, h: number): Promise<Uint8ClampedArray> {
+  if (typeof Worker === 'undefined') return enhancePixels(data, w, h);
+  let worker: Worker | null = null;
+  try {
+    worker = new Worker(new URL('./enhance.worker.ts', import.meta.url), { type: 'module' });
+    const copy = new Uint8ClampedArray(data);
+    return await new Promise<Uint8ClampedArray>((res, rej) => {
+      worker!.onmessage = (e: MessageEvent<Uint8ClampedArray>) => res(e.data);
+      worker!.onerror = (e) => rej(e);
+      worker!.postMessage({ data: copy, w, h }, [copy.buffer]);
+    });
+  } catch {
+    return enhancePixels(data, w, h);
+  } finally {
+    worker?.terminate();
+  }
 }
 
 /** Pure function over RGBA bytes so it can be unit-tested. */

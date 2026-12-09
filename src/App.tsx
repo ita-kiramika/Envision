@@ -25,7 +25,7 @@ type Step = 'photo' | 'touchup' | 'scale' | 'place';
 const STEPS: { id: Step; label: string; short: string }[] = [
   { id: 'photo', label: 'Photo', short: 'Photo' },
   { id: 'scale', label: 'Measure', short: 'Measure' },
-  { id: 'place', label: 'Choose pieces', short: 'Pieces' },
+  { id: 'place', label: 'Pieces', short: 'Pieces' },
 ];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const roomName = () => `My room, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;

@@ -57,11 +57,21 @@ export function trackVisit() {
       session_id: session,
       name: 'visit',
       product_id: q.get('product'),
-      props: { source: source || 'direct' },
+      props: { source: source || 'direct', ...utmTags(q) },
       referrer: document.referrer.slice(0, 500) || null,
       device: device(),
     })
     .then(() => undefined, () => undefined);
+}
+
+/** Campaign tags under their standard names, so they line up with Wix and Google reports. */
+export function utmTags(q: URLSearchParams): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+    const v = q.get(k)?.trim();
+    if (v) out[k] = v.slice(0, 100);
+  }
+  return out;
 }
 
 /**

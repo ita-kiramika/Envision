@@ -5,8 +5,15 @@ import type { RoomPhoto } from './types';
  * apply its EXIF rotation, and downscale very large phone photos so dragging stays smooth.
  */
 export async function readRoomPhoto(file: File, maxSide = 2400): Promise<RoomPhoto> {
-  if (!file.type.startsWith('image/')) throw new Error('Please choose a photo (JPG, PNG or HEIC converted to JPG).');
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const heic = await isHeic(file);
+  if (!heic && file.type && !file.type.startsWith('image/')) throw new Error('Please choose a photo (JPG, PNG or WebP).');
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    // Safari opens iPhone HEIC photos; most other browsers can't yet.
+    throw new Error(heic ? HEIC_HELP : 'We could not open that photo. Please try a JPG or PNG.');
+  }
   const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * k);
   const h = Math.round(bmp.height * k);
@@ -17,4 +24,21 @@ export async function readRoomPhoto(file: File, maxSide = 2400): Promise<RoomPho
   bmp.close();
   const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read photo'))), 'image/jpeg', 0.92));
   return { src: URL.createObjectURL(blob), width: w, height: h };
+}
+
+export const HEIC_HELP =
+  "This browser can't open iPhone HEIC photos yet. Open this page in Safari, or send yourself the photo as a JPG " +
+  '(on iPhone, share it from Photos by email or AirDrop to a Mac; on a Mac, open it in Preview and choose File, Export, JPEG).';
+
+/** True for HEIC/HEIF photos, by type, name or the file's own header (some browsers give no type). */
+export async function isHeic(file: Blob & { name?: string }): Promise<boolean> {
+  if (/hei[cf]/i.test(file.type)) return true;
+  if (/\.hei[cf]$/i.test(file.name ?? '')) return true;
+  try {
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const box = String.fromCharCode(...head.slice(4, 12));
+    return /^ftyp(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(box);
+  } catch {
+    return false;
+  }
 }
