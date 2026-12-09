@@ -7,7 +7,7 @@ import { supabase } from './api';
 export type EventName =
   | 'visit' | 'photo_added' | 'tidy_preview' | 'tidy_kept' | 'measured' | 'piece_added'
   | 'details_opened' | 'shop_clicked' | 'picture_saved' | 'consult_opened' | 'consult_sent' | 'room_reopened' | 'sample_room'
-  | 'drawing_view' | 'ar_open';
+  | 'drawing_view' | 'ar_open' | 'tidy_up' | 'room_ready';
 
 const rid = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 36);
 

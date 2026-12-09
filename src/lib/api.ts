@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { unpackDepth, type DepthMap } from './depth';
 import type { Product, RoomPhoto } from './types';
+import type { RoomScene } from './roomScene';
 
 /**
  * Backends:
@@ -62,6 +63,16 @@ export async function fetchDepth(room: RoomPhoto): Promise<DepthMap> {
   const res = await fetch(`${AI_URL}/api/depth`, { method: 'POST', body: fd });
   if (!res.ok) throw new Error(`depth ${res.status}`);
   return unpackDepth(await res.arrayBuffer(), room.width, room.height);
+}
+
+/** The room as a clean drawing: empty wall and floor, plus an outline for each thing in it. */
+export async function fetchScene(room: RoomPhoto): Promise<RoomScene> {
+  if (!AI_URL) throw new Error('no photo tool');
+  const fd = new FormData();
+  fd.append('photo', await photoBlob(room), 'room.jpg');
+  const res = await fetch(`${AI_URL}/api/scene`, { method: 'POST', body: fd });
+  if (!res.ok) throw new Error(`scene ${res.status}`);
+  return res.json();
 }
 
 export async function removeMarked(room: RoomPhoto, mask: Blob): Promise<RoomPhoto> {

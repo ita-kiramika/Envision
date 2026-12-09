@@ -1,4 +1,8 @@
 import type { Calibration, Placed, RoomPhoto } from './types';
+import type { Furniture } from './roomScene';
+
+/** How the room was set up in the Room step: drawing or photo, things taken out, furniture added. */
+export interface RoomPrepSaved { look: 'photo' | 'drawing'; hidden: number[]; furniture: Furniture[] }
 
 /**
  * Saved rooms live in the customer's own browser (IndexedDB). Nothing is uploaded,
@@ -14,6 +18,7 @@ export interface SavedRoom {
   thumb: Blob;
   cals: Calibration[];
   placed: Placed[];
+  prep?: RoomPrepSaved;
 }
 export type RoomSummary = Pick<SavedRoom, 'id' | 'name' | 'updatedAt' | 'thumb'> & { pieces: number };
 
@@ -73,7 +78,7 @@ async function thumbnail(photo: Blob, side = 320): Promise<Blob> {
 // Re-reading the same object URL on every autosave is wasteful; remember the blob per URL.
 const blobs = new Map<string, Promise<{ photo: Blob; thumb: Blob }>>();
 
-export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; cals: Calibration[]; placed: Placed[] }) {
+export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; cals: Calibration[]; placed: Placed[]; prep?: RoomPrepSaved }) {
   let b = blobs.get(r.room.src);
   if (!b) {
     b = fetch(r.room.src)
@@ -92,6 +97,7 @@ export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; c
     height: r.room.height,
     cals: r.cals,
     placed: r.placed,
+    prep: r.prep,
   };
   await tx('readwrite', (s) => s.put(rec));
 }
