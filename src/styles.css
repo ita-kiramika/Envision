@@ -309,8 +309,8 @@ textarea { resize: vertical; }
 .prep-stage .stage-svg { touch-action: none; }
 .prep-thing { fill: transparent; stroke: transparent; cursor: pointer; transition: fill 0.15s, stroke 0.15s; }
 .prep-thing.hot { fill: rgba(85, 107, 47, 0.22); stroke: var(--olive); }
-.prep-thing.out { fill: rgba(255, 253, 248, 0.08); stroke: rgba(85, 107, 47, 0.75); stroke-dasharray: 10 8; }
-.prep-thing.out.hot { fill: rgba(85, 107, 47, 0.15); }
+.prep-thing.out { fill: transparent; stroke: transparent; stroke-dasharray: 10 8; }
+.prep-thing.out.hot { fill: rgba(85, 107, 47, 0.15); stroke: rgba(85, 107, 47, 0.75); }
 .prep-furniture { cursor: grab; outline: none; }
 .prep-furniture:active { cursor: grabbing; }
 .prep-furniture-box { fill: none; stroke: transparent; stroke-dasharray: 10 8; }
@@ -337,3 +337,6 @@ textarea { resize: vertical; }
 .prep-finish { display: inline-flex; gap: 6px; }
 .swatch { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--tan); cursor: pointer; padding: 0; }
 .swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--olive); }
+
+/* Keep the room in view while choosing what to take out and what to add. */
+@media (min-width: 861px) { .prep-stage { position: sticky; top: 12px; align-self: start; z-index: 2; } }
