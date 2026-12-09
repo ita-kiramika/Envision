@@ -45,7 +45,7 @@ export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, r
             label="Match wall"
             onClick={async () => {
               const d = await p.onAutoAngle!();
-              setNote(d ? `Turned ${Math.abs(d)}° to match the wall` : "Couldn't read the wall here");
+              setNote(d ? `Turned ${Math.abs(d)}° to match the wall` : 'Looks straight on here');
             }}
           >
             <path d="M4 6l7 2v12l-7-2zM11 8l9-3v12l-9 3" />
