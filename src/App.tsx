@@ -410,7 +410,9 @@ export default function App() {
   };
 
   const steps = isSample || !ROOM_STEP ? STEPS.filter((s) => s.id !== 'room') : STEPS;
-  const stepIdx = step === 'touchup' ? 0 : steps.findIndex((s) => s.id === step);
+  // Circling opens from the Room step once the room is measured, so it lights that step; before that, Photo.
+  const touchupAt = steps.some((s) => s.id === 'room') && labeled(cals).length ? 'room' : 'photo';
+  const stepIdx = steps.findIndex((s) => s.id === (step === 'touchup' ? touchupAt : step));
 
   /** Take things out of the photo itself (a few seconds on the photo server). */
   const takeOutOfPhoto = async (ids: number[]) => {
