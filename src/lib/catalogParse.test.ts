@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artistFrom, cleanName, extractDimsText, guessKind, parseDims } from '../../supabase/functions/sync-catalog/parse';
+import { artistFrom, autoKind, cleanName, extractDimsText, guessKind, parseDims } from '../../supabase/functions/sync-catalog/parse';
 
 // Real dimension lines from kiramika.com listings (Dec 2026).
 describe('parseDims extra numbers', () => {
@@ -82,5 +82,25 @@ describe('excerpt', () => {
     const e = excerpt(long, 100);
     expect(e.length).toBeLessThanOrEqual(100);
     expect(e.endsWith('.')).toBe(true);
+  });
+});
+
+describe('autoKind', () => {
+  it('is sure when the name says it', () => {
+    expect(autoKind('Elke (Print)', 'Archival inkjet print')).toMatchObject({ kind: 'wall', sure: true });
+    expect(autoKind('Seafoam Vase', '')).toMatchObject({ kind: 'object', sure: true });
+  });
+  it('asks when the name says both', () => {
+    expect(autoKind('Vase print', '').sure).toBe(false);
+  });
+  it('follows the artist when every other piece is one type', () => {
+    expect(autoKind("It's Her Recipe", 'Enjoyed at gatherings.', { wall: 4, object: 0 })).toMatchObject({ kind: 'wall', sure: true });
+  });
+  it('asks when the artist has too few pieces or a mix', () => {
+    expect(autoKind('Untitled', '', { wall: 2, object: 0 }).sure).toBe(false);
+    expect(autoKind('Untitled', '', { wall: 3, object: 1 }).sure).toBe(false);
+  });
+  it('asks when the description points the other way', () => {
+    expect(autoKind('Untitled', 'A small vase for one stem', { wall: 5, object: 0 }).sure).toBe(false);
   });
 });

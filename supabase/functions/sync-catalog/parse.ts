@@ -92,6 +92,30 @@ export function guessKind(name: string, description: string): Kind {
   return 'object';
 }
 
+export interface KindCall { kind: Kind; sure: boolean; why: string }
+
+/**
+ * Object or wall piece, and whether the call is clear enough to use without asking Kiramika.
+ * Clear when the name says it ("Print", "Vase") and says nothing the other way, or when the
+ * artist's other confirmed pieces (3 or more) are all one type and nothing in the listing says otherwise.
+ * Anything mixed or unknown stays a guess for Kiramika to confirm.
+ */
+export function autoKind(name: string, description: string, artist?: { wall: number; object: number }): KindCall {
+  const nObj = OBJECT_WORDS.test(name), nWall = WALL_WORDS.test(name);
+  const dObj = OBJECT_WORDS.test(description), dWall = WALL_WORDS.test(description);
+  const word = (re: RegExp, t: string) => (t.match(re)?.[0] ?? '').toLowerCase();
+  if (nObj && !nWall) return { kind: 'object', sure: true, why: `name says "${word(OBJECT_WORDS, name)}"` };
+  if (nWall && !nObj) return { kind: 'wall', sure: true, why: `name says "${word(WALL_WORDS, name)}"` };
+  if (!nObj && !nWall && artist) {
+    const total = artist.wall + artist.object;
+    if (total >= 3 && artist.object === 0 && !dObj)
+      return { kind: 'wall', sure: true, why: `all ${total} of this artist's other pieces hang on a wall` };
+    if (total >= 3 && artist.wall === 0 && !dWall)
+      return { kind: 'object', sure: true, why: `all ${total} of this artist's other pieces stand on a surface` };
+  }
+  return { kind: guessKind(name, description), sure: false, why: 'not clear from the listing' };
+}
+
 /** "Peach Ranunculus by Michael Golden" -> "Peach Ranunculus" */
 export function cleanName(name: string, artist: string | null): string {
   const n = name.replace(/\s+/g, ' ').trim();

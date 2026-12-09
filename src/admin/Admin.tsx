@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { SizeReview } from './SizeReview';
 import { FixPicture, type FixRow } from './FixPicture';
+import { PieceTypes } from './PieceTypes';
 
 const db = createClient(import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_ANON_KEY as string, {
   auth: { persistSession: true, detectSessionInUrl: true, storageKey: 'kiramika-envision-admin' },
@@ -386,6 +387,14 @@ export function Admin() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [err, setErr] = useState('');
   const [tab, setTab] = useState<'usage' | 'consults' | 'pieces' | 'sizes'>('usage');
+  const [typeWaiting, setTypeWaiting] = useState(0);
+
+  useEffect(() => {
+    if (!session) return;
+    db.from('products').select('id', { count: 'exact', head: true })
+      .eq('available', true).eq('active', true).eq('kind_status', 'guess')
+      .then(({ count }) => setTypeWaiting(count ?? 0));
+  }, [session]);
 
   useEffect(() => {
     db.auth.getSession().then(({ data }) => {
@@ -450,7 +459,7 @@ export function Admin() {
                 Consult requests ({stats.consults.length})
               </button>
               <button aria-pressed={tab === 'pieces'} onClick={() => setTab('pieces')}>
-                Piece images
+                Piece images{typeWaiting ? ` (${typeWaiting} new)` : ''}
               </button>
               <button aria-pressed={tab === 'sizes'} onClick={() => setTab('sizes')}>
                 Piece sizes
@@ -527,7 +536,10 @@ export function Admin() {
               </div>
             </>
           ) : tab === 'pieces' ? (
-            <PieceImages />
+            <>
+              <PieceTypes db={db} onCount={setTypeWaiting} />
+              <PieceImages />
+            </>
           ) : tab === 'sizes' ? (
             <SizeReview db={db} />
           ) : stats.consults.length ? (

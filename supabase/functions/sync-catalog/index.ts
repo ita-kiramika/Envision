@@ -4,7 +4,9 @@
 //   1. catalog: read every product from the store (Wix today), update name/artist/price/link/photo
 //      and availability, read sizes from the description. Pieces that sold out, were hidden or
 //      were deleted are marked unavailable, never deleted. Sizes and types Kiramika has
-//      confirmed are never overwritten.
+//      confirmed are never overwritten. A type that's clear from the listing (the name says
+//      "Print" or "Vase", or every other piece by the artist is one type) is set on its own
+//      (kind_status "auto", with the reason in kind_note); the rest wait in admin for Kiramika.
 //   2. cutouts: make the transparent image each piece needs to be placed in a photo.
 //      Wall pieces use the store photo as is; objects go through the photo tool's
 //      background removal (AI_URL) when it is configured.
@@ -14,7 +16,7 @@
 // Store adapter: fetchStoreProducts() is the only Wix-specific part. Swap it when the store moves.
 // Auth: header x-sync-secret must match private.app_settings('sync_secret').
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { artistFrom, cleanName, extractDimsText, guessKind, parseDims, excerpt } from "./parse.ts";
+import { artistFrom, autoKind, cleanName, extractDimsText, parseDims, excerpt } from "./parse.ts";
 import { imageSize } from "./imagesize.ts";
 
 interface StoreProduct {
@@ -81,17 +83,30 @@ async function syncCatalog(db: SupabaseClient) {
   if (error) throw error;
   const bySource = new Map((existing ?? []).map((r: Row) => [r.source_id as string, r]));
   const now = new Date().toISOString();
+  // What each artist's confirmed pieces are, to settle listings that don't say.
+  const byArtist = new Map<string, { wall: number; object: number }>();
+  for (const r of existing ?? []) {
+    if (r.kind_status !== "confirmed" || !r.artist) continue;
+    const a = byArtist.get(r.artist as string) ?? { wall: 0, object: 0 };
+    a[r.kind === "wall" ? "wall" : "object"]++;
+    byArtist.set(r.artist as string, a);
+  }
 
   const rows = store.map((p, i) => {
     const old = bySource.get(p.sourceId) as Row | undefined;
-    const kind = old?.kind_status === "confirmed" ? (old.kind as "object" | "wall") : guessKind(p.name, p.description);
+    const confirmed = old?.kind_status === "confirmed";
+    const call = autoKind(p.name, p.description, p.artist ? byArtist.get(p.artist) : undefined);
+    const kind = confirmed ? (old!.kind as "object" | "wall") : call.kind;
+    const kindStatus = confirmed ? "confirmed" : call.sure ? "auto" : "guess";
     const dimsText = extractDimsText(p.description);
     const dims = parseDims(dimsText, kind);
     const keepDims = old?.dims_status === "confirmed";
     // A photo Kiramika chose for the cutout stays chosen while it's still on the listing.
     const keepChoice = !!old?.cutout_photo && p.gallery.includes(old.cutout_photo as string);
     const source = keepChoice ? (old!.cutout_photo as string) : p.imageUrl;
-    const photoChanged = old && !["manual", "pending"].includes(old.cutout_status as string) && old.cutout_image_source !== source;
+    // A new photo, or a type the sync changed on its own, needs a new cutout (never over one Kiramika uploaded).
+    const kindChanged = !!old && !confirmed && old.kind !== kind;
+    const photoChanged = old && !["manual", "pending"].includes(old.cutout_status as string) && (old.cutout_image_source !== source || kindChanged);
     return {
       id: (old?.id as string) ?? p.slug,
       source: "wix",
@@ -107,7 +122,9 @@ async function syncCatalog(db: SupabaseClient) {
       available: p.available,
       active: (old?.active as boolean) ?? true,
       kind,
-      kind_status: (old?.kind_status as string) ?? "guess",
+      kind_status: kindStatus,
+      kind_note: confirmed ? (old!.kind_note ?? null) : call.why,
+      kind_auto_at: kindStatus === "auto" ? ((old?.kind_status === "auto" && old.kind_auto_at) || now) : null,
       dims_text: dimsText,
       description: excerpt(p.description) || null,
       height_in: keepDims ? old!.height_in : dims.heightIn,
@@ -147,8 +164,8 @@ async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
   let q = db.from("products").select("id,kind,image_url,height_in,width_in,cutout_photo,cutout_boxes")
     .in("cutout_status", ["pending"]).not("image_url", "is", null);
   if (onlyId) q = q.eq("id", onlyId); // asked for from admin
-  // Otherwise only pieces whose type Kiramika has confirmed: a wrong guess makes a wrong cutout.
-  else q = q.eq("available", true).eq("active", true).eq("kind_status", "confirmed");
+  // Otherwise only pieces whose type is settled (confirmed, or clear from the listing): a wrong guess makes a wrong cutout.
+  else q = q.eq("available", true).eq("active", true).in("kind_status", ["confirmed", "auto"]);
   if (!aiUrl) q = q.eq("kind", "wall"); // without the photo tool, wall art uses the store photo as is
   const { data: todo } = await q.order("sort").limit(limit);
   let made = 0, skipped = 0, failed = 0;
@@ -197,7 +214,7 @@ async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
     }
   }
   const { count: waiting } = aiUrl ? { count: 0 } : await db.from("products").select("id", { count: "exact", head: true })
-    .eq("available", true).eq("active", true).eq("cutout_status", "pending").eq("kind", "object").eq("kind_status", "confirmed");
+    .eq("available", true).eq("active", true).eq("cutout_status", "pending").eq("kind", "object").in("kind_status", ["confirmed", "auto"]);
   return { cutoutsMade: made, cutoutsFailed: failed, objectsWaitingForPhotoTool: (waiting ?? 0) + skipped };
 }
 
