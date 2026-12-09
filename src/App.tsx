@@ -12,7 +12,8 @@ import { SavedRooms } from './components/SavedRooms';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
 import { fetchProducts } from './lib/api';
-import { labeled } from './lib/scale';
+import { labeled, pieceSizePx } from './lib/scale';
+import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/placement';
 import { estimateWallAngle, photoGray } from './lib/perspective';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
@@ -97,12 +98,39 @@ export default function App() {
     ? placedProducts.reduce((s, p) => s + (parsePrice(p.price) ?? 0) * placed.filter((x) => x.productId === p.id).length, 0)
     : null;
 
+  // A small grey copy of the photo, for finding table and shelf tops.
+  const gray = useRef<{ src: string; data: Uint8ClampedArray; w: number; h: number } | null>(null);
+  useEffect(() => {
+    if (!room) return;
+    const src = room.src;
+    photoGray(src).then((g) => (gray.current = { src, ...g }), () => {});
+  }, [room]);
+  const surfacesNear = (x: number, halfW: number, range?: [number, number]) => {
+    const g = gray.current;
+    return g && room && g.src === room.src ? surfaceLines(g.data, g.w, g.h, room, x, halfW, range) : [];
+  };
+  const sizeOf = (q: { productId: string; y: number; nudge: number }) => {
+    const pr = byId.get(q.productId);
+    return pr ? pieceSizePx(pr, aspects[pr.id] ?? 0.6, q.y, labeled(cals), q.nudge) : null;
+  };
+
   const addPiece = (productId: string) => {
     if (!room) return;
     const wall = byId.get(productId)?.kind === 'wall';
     const last = [...placed].reverse().find((p) => (byId.get(p.productId)?.kind === 'wall') === wall);
-    const y = last ? last.y : room.height * (wall ? 0.32 : 0.62);
-    const x = room.width * (0.35 + ((placed.length * 0.15) % 0.45));
+    let y = last ? last.y : room.height * (wall ? 0.32 : 0.62);
+    let x = last ? last.x : room.width / 2;
+    // The first tabletop piece stands on the table or shelf top in the middle of the photo, when there is one.
+    if (!wall && !last) y = pickSurface(surfacesNear(room.width / 2, room.width * 0.15, [0.35, 0.92])) ?? y;
+    // Then the nearest empty spot along that line, so pieces never land on top of each other.
+    const size = sizeOf({ productId, y, nudge: 0 });
+    if (size) {
+      const taken = placed.flatMap((q) => {
+        const s = sizeOf(q);
+        return s ? [boxAt(q.x, q.y, s.w, s.h, byId.get(q.productId)?.kind === 'wall')] : [];
+      });
+      ({ x, y } = findSpot(size, wall, { x, y }, taken, room));
+    } else x = room.width * (0.35 + ((placed.length * 0.15) % 0.45));
     const p: Placed = { uid: uid(), productId, x, y, nudge: 0 };
     setPlaced((l) => [...l, p]);
     setSelected(p.uid);
@@ -121,6 +149,16 @@ export default function App() {
     } catch {
       return 0;
     }
+  };
+
+  /** A tabletop piece let go near a table or shelf top settles onto it. */
+  const settle = (id: string) => {
+    const q = placed.find((p) => p.uid === id);
+    if (!q || !room || byId.get(q.productId)?.kind === 'wall') return;
+    const s = sizeOf(q);
+    const lines = surfacesNear(q.x, Math.max(room.width * 0.03, (s?.w ?? 0) / 2)).map((l) => l.y);
+    const y = snapToLine(q.y, lines, room.height * 0.03);
+    if (y !== q.y) setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, y } : p)));
   };
 
   const setNudge = (id: string, n: number) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, nudge: n } : p)));
@@ -272,6 +310,7 @@ export default function App() {
               selected={selected}
               onSelect={setSelected}
               onMove={(id, x, y) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, x, y } : p)))}
+              onDrop={settle}
               onNudge={setNudge}
               onAngle={setAngle}
               onAutoAngle={autoAngleFor}

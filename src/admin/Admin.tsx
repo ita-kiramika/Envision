@@ -27,7 +27,7 @@ const RANGES = [
   { days: 30, label: '30 days' },
   { days: 90, label: '90 days' },
 ];
-const STEP_NAMES: Record<string, string> = { photo: 'Adding a photo', touchup: 'Tidying up', scale: 'Measuring', place: 'Choosing pieces' };
+const STEP_NAMES: Record<string, string> = { photo: 'Adding a photo', touchup: 'Cleaning up the photo', scale: 'Measuring', place: 'Choosing pieces' };
 type LivePerson = { key: string; step: string; pieces: number; device: string; since: number };
 
 /** Who has the planner open right now (Supabase Realtime presence; nothing stored). */

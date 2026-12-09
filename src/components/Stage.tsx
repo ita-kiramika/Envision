@@ -16,6 +16,8 @@ interface Props {
   activeCal: number | null;
   onSelectCal: (i: number | null) => void;
   onCalibrationsChange: (c: Calibration[]) => void;
+  /** A piece was let go after being moved. */
+  onDrop?: (uid: string) => void;
   placed: Placed[];
   products: Map<string, Product>;
   /** Natural aspect (w/h) of each product cutout, keyed by product id. */
@@ -159,6 +161,7 @@ export function Stage(p: Props) {
       }
       setDraft(null);
     }
+    if (drag.current?.kind === 'move') p.onDrop?.(drag.current.uid);
     drag.current = null;
     endDrag.current = null;
     setLoupe(null);
