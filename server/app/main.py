@@ -30,7 +30,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from pydantic import BaseModel
 
-from . import ar, cutout, depth, generative, imaging
+from . import ar, cutout, depth, generative, imaging, scene
 
 MAX_UPLOAD = 15 * 1024 * 1024
 MAX_SIDE = 2400
@@ -41,6 +41,7 @@ if os.environ.get("WARM_UP") == "1":  # set in the Space; tests skip it
 
     threading.Thread(target=cutout.warm_up, daemon=True).start()
     threading.Thread(target=depth.warm_up, daemon=True).start()
+    threading.Thread(target=scene.warm_up, daemon=True).start()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "https://envision.kiramika.com,http://localhost:5173,http://localhost:4173").split(",")],
@@ -104,6 +105,17 @@ async def depth_map(request: Request, photo: UploadFile = File(...)):
     except Exception:  # noqa: BLE001 - model missing or download failed; the app keeps its usual sizing
         raise HTTPException(503, "Depth isn't available right now.")
     return Response(depth.pack(d), media_type="application/octet-stream", headers={"cache-control": "no-store"})
+
+
+@app.post("/api/scene")
+async def room_scene(request: Request, photo: UploadFile = File(...)):
+    """The room as a clean drawing: empty wall, floor and ceiling, plus each thing as its own shape."""
+    _limit(request)
+    rgb = _fit(cv2.cvtColor(await _read_image(photo), cv2.COLOR_BGR2RGB))
+    try:
+        return await run_in_threadpool(scene.analyse, rgb)
+    except Exception:  # noqa: BLE001 - model missing or download failed; the app falls back to its own drawing
+        raise HTTPException(503, "We couldn't pick out the things in your room right now.")
 
 
 @app.post("/api/remove")
