@@ -38,6 +38,8 @@ type Grab =
 export function Stage(p: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [draft, setDraft] = useState<Calibration | null>(null);
+  // Where the finger is while drawing or moving a measuring line, for the magnifier.
+  const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<Grab | null>(null);
   const [dragging, setDragging] = useState(false);
   // Screen layout of the photo: image px per screen px, and where the photo sits in the stage.
@@ -98,7 +100,10 @@ export function Stage(p: Props) {
       const ln = t.closest('[data-cal]');
       if (h) {
         const i = +h.getAttribute('data-cal-i')!;
-        endDrag.current = { i, end: h.getAttribute('data-end') === '1' ? 1 : 2 };
+        const end = h.getAttribute('data-end') === '1' ? 1 : 2;
+        endDrag.current = { i, end };
+        const c = p.calibrations[i];
+        setLoupe(end === 1 ? { x: c.x1, y: c.y1 } : { x: c.x2, y: c.y2 });
         p.onSelectCal(i);
       } else if (ln) {
         p.onSelectCal(+ln.getAttribute('data-cal')!);
@@ -106,6 +111,7 @@ export function Stage(p: Props) {
       } else {
         if (p.calibrations.length >= 2) return p.onSelectCal(null);
         setDraft({ x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, inches: 0 });
+        setLoupe({ x: pt.x, y: pt.y });
       }
       svg.current!.setPointerCapture(e.pointerId);
       e.preventDefault();
@@ -127,11 +133,15 @@ export function Stage(p: Props) {
   };
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const pt = toImage(e);
-    if (draft) return setDraft({ ...draft, x2: pt.x, y2: pt.y });
+    if (draft) {
+      setLoupe({ x: pt.x, y: pt.y });
+      return setDraft({ ...draft, x2: pt.x, y2: pt.y });
+    }
     if (endDrag.current) {
       const { i, end } = endDrag.current;
       const x = clampX(pt.x);
       const y = Math.max(0, Math.min(p.room.height, pt.y));
+      setLoupe({ x, y });
       p.onCalibrationsChange(p.calibrations.map((c, j) => (j !== i ? c : end === 1 ? { ...c, x1: x, y1: y } : { ...c, x2: x, y2: y })));
       return;
     }
@@ -151,6 +161,7 @@ export function Stage(p: Props) {
     }
     drag.current = null;
     endDrag.current = null;
+    setLoupe(null);
     setDragging(false);
   };
   const onKey = (e: React.KeyboardEvent, uid: string) => {
@@ -330,6 +341,7 @@ export function Stage(p: Props) {
           );
         })}
     </svg>
+    {loupe && p.mode === 'calibrate' && view.w > 0 && <Loupe at={loupe} room={p.room} lines={lines} view={view} />}
     {sel && selGeom && barPos && (
       <PieceBar
         ref={barRef}
@@ -346,6 +358,58 @@ export function Stage(p: Props) {
       />
     )}
     </>
+  );
+}
+
+/**
+ * A round magnifier that follows the finger while measuring, set above it (or to the side
+ * near the top of the photo) so the finger never hides the spot being lined up.
+ */
+function Loupe({ at, room, lines, view }: {
+  at: { x: number; y: number };
+  room: RoomPhoto;
+  lines: Calibration[];
+  view: { k: number; ox: number; oy: number; w: number; h: number };
+}) {
+  const R = 64; // screen px
+  const Z = 3; // how much it magnifies
+  const gap = 36;
+  const sx = at.x / view.k + view.ox;
+  const sy = at.y / view.k + view.oy;
+  let left: number, top: number;
+  if (sy - view.oy >= 2 * R + gap) {
+    left = sx - R;
+    top = sy - 2 * R - gap;
+  } else {
+    // Near the top: beside the finger, on the side with more room.
+    left = sx - view.ox > view.w / 2 ? sx - 2 * R - gap : sx + gap;
+    top = sy - R;
+  }
+  left = Math.max(view.ox, Math.min(view.ox + view.w - 2 * R, left));
+  top = Math.max(view.oy, Math.min(view.oy + view.h - 2 * R, top));
+  const half = (R * view.k) / Z;
+  return (
+    <div className="loupe" style={{ left, top, width: 2 * R, height: 2 * R }} aria-hidden="true">
+      <svg viewBox={`${at.x - half} ${at.y - half} ${2 * half} ${2 * half}`} width={2 * R} height={2 * R}>
+        <image href={room.src} x={0} y={0} width={room.width} height={room.height} />
+        {lines.map((c, i) => (
+          <line key={i} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke="#C8862E" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+        ))}
+        <path
+          d={`M${at.x - half} ${at.y}H${at.x - half * 0.25}M${at.x + half * 0.25} ${at.y}H${at.x + half}M${at.x} ${at.y - half}V${at.y - half * 0.25}M${at.x} ${at.y + half * 0.25}V${at.y + half}`}
+          stroke="#fff"
+          strokeWidth={3}
+          vectorEffect="non-scaling-stroke"
+        />
+        <path
+          d={`M${at.x - half} ${at.y}H${at.x - half * 0.25}M${at.x + half * 0.25} ${at.y}H${at.x + half}M${at.x} ${at.y - half}V${at.y - half * 0.25}M${at.x} ${at.y + half * 0.25}V${at.y + half}`}
+          stroke="#3C2C19"
+          strokeWidth={1.2}
+          vectorEffect="non-scaling-stroke"
+        />
+        <circle cx={at.x} cy={at.y} r={half * 0.06} fill="#C8862E" stroke="#fff" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
   );
 }
 

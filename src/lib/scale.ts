@@ -41,16 +41,58 @@ export function pieceHeightPx(heightIn: number, y: number, cals: Calibration[], 
   return p == null ? null : heightIn * p * (1 + nudgePct / 100);
 }
 
-/** Things people commonly have in a room photo, with standard heights in inches. */
-export const REFERENCE_OBJECTS: { label: string; inches: number }[] = [
-  { label: 'Light switch cover', inches: 4.5 },
-  { label: 'Outlet cover', inches: 4.5 },
-  { label: 'Door (floor to top)', inches: 80 },
-  { label: 'Kitchen counter (floor to top)', inches: 36 },
-  { label: 'Dining table (floor to top)', inches: 30 },
-  { label: 'Letter paper (long side)', inches: 11 },
-  { label: 'Wine bottle', inches: 12 },
+/**
+ * Things people commonly have in a room photo, with standard heights in inches.
+ * Big things first: a slip of a few pixels matters far less on a door than on a light switch.
+ */
+export const REFERENCE_OBJECTS: { label: string; short: string; inches: number; best?: boolean; upright?: boolean }[] = [
+  { label: 'Door (floor to top)', short: 'door', inches: 80, best: true, upright: true },
+  { label: 'Kitchen counter (floor to top)', short: 'counter', inches: 36, best: true, upright: true },
+  { label: 'Dining table (floor to top)', short: 'table', inches: 30, best: true, upright: true },
+  { label: 'Light switch cover', short: 'light switch cover', inches: 4.5, upright: true },
+  { label: 'Outlet cover', short: 'outlet cover', inches: 4.5, upright: true },
+  { label: 'Letter paper (long side)', short: 'sheet of paper', inches: 11 },
+  { label: 'Wine bottle', short: 'wine bottle', inches: 12, upright: true },
 ];
+
+const about = (inches: number) => (inches < 36 ? `${Math.round(inches)} inches` : `${Math.round(inches / 12)} feet`);
+
+/**
+ * Plain warnings when a measurement looks off. Each names its line ("Line 2 ...").
+ * - The line is short on the photo, so a small slip changes every size a lot.
+ * - A height runs sideways.
+ * - The photo would be very small or very large top to bottom where the line sits.
+ * - Two lines at the same distance disagree.
+ */
+export function scaleWarnings(cals: Calibration[], room: { width: number; height: number }): string[] {
+  const out: string[] = [];
+  const big = Math.max(room.width, room.height);
+  cals.forEach((c, i) => {
+    if (!(c.inches > 0)) return;
+    const n = i + 1;
+    const dx = Math.abs(c.x2 - c.x1), dy = Math.abs(c.y2 - c.y1);
+    const len = Math.hypot(dx, dy);
+    const preset = REFERENCE_OBJECTS.find((r) => r.label === c.label);
+    if (preset?.upright && dx > dy * 1.5) {
+      out.push(`Line ${n} runs sideways. Measure a height from the very top to the very bottom.`);
+      return;
+    }
+    const tall = room.height / calibrationPpi(c);
+    if (tall < 18) out.push(`Line ${n} makes your photo only about ${about(tall)} tall where it sits. Check the height you picked.`);
+    else if (tall > 30 * 12)
+      out.push(`Line ${n} makes your photo about ${about(tall)} tall where it sits, more than most rooms. Check the height, and that the line runs end to end.`);
+    else if (len < 0.06 * big)
+      out.push(`Line ${n} is short on the photo, so a small slip changes every size. A door or table gives truer sizes.`);
+  });
+  const ls = labeled(cals);
+  if (ls.length === 2) {
+    const [a, b] = ls;
+    const r = calibrationPpi(a) / calibrationPpi(b);
+    const near = Math.abs(calibrationBaseY(a) - calibrationBaseY(b)) < 0.15 * Math.max(calibrationBaseY(a), calibrationBaseY(b));
+    if (near && (r > 1.6 || r < 1 / 1.6)) out.push('Your two lines disagree a lot for things at the same distance. Check that each height is right.');
+  }
+  return out;
+}
 
 /** Lines the customer has told us the size of. */
 export const labeled = (cals: Calibration[]) => cals.filter((c) => c.inches > 0);

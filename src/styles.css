@@ -253,3 +253,9 @@ textarea { resize: vertical; }
   .pb-row { justify-content: space-between; }
   .pb-tool { min-width: 0; flex: 1; padding: 4px 2px; font-size: 12px; }
 }
+
+/* Measuring: magnifier and "what will you measure?" picks */
+.loupe { position: absolute; z-index: 6; border-radius: 50%; overflow: hidden; border: 3px solid #fff; box-shadow: 0 4px 16px rgba(60, 44, 25, 0.35); background: #2b2219; pointer-events: none; }
+.loupe svg { display: block; }
+.chips.pick { margin: 10px 0 12px; }
+.chip.big { font-size: 15px; padding: 10px 16px; min-height: 44px; }

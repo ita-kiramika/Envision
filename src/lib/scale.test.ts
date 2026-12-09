@@ -93,3 +93,35 @@ describe('realSize safety', () => {
     expect(realSize({ kind: 'object', heightIn: 14, widthIn: 5, depthIn: 1 }, 2.6).w).toBeCloseTo(14);
   });
 });
+
+import { REFERENCE_OBJECTS, scaleWarnings } from './scale';
+describe('scaleWarnings', () => {
+  const room = { width: 1200, height: 1600 };
+  const door = (y1: number, y2: number, x2 = 500) => ({ x1: 500, y1, x2, y2, inches: 80, label: 'Door (floor to top)' });
+  it('lists big references first', () => {
+    expect(REFERENCE_OBJECTS[0].label).toMatch(/door/i);
+  });
+  it('is quiet for a good door line', () => {
+    expect(scaleWarnings([door(300, 1300)], room)).toEqual([]); // 12.5 px/in, photo 128" tall
+  });
+  it('warns when a height runs sideways', () => {
+    expect(scaleWarnings([door(600, 640, 1300)], room)[0]).toMatch(/Line 1 runs sideways/);
+  });
+  it('warns when the photo would be tiny', () => {
+    // A door drawn over 1500 px of a 1600 px photo: the photo is about 85" tall, fine.
+    expect(scaleWarnings([door(50, 1550)], room)).toEqual([]);
+    // A switch drawn over most of the photo: about 5 inches tall.
+    const sw = { x1: 500, y1: 100, x2: 500, y2: 1500, inches: 4.5, label: 'Light switch cover' };
+    expect(scaleWarnings([sw], room)[0]).toMatch(/only about 5 inches/);
+  });
+  it('warns when the photo would be huge', () => {
+    expect(scaleWarnings([door(1000, 1100)], room)[0]).toMatch(/about 107 feet/);
+  });
+  it('warns when a line is short', () => {
+    const sw = { x1: 500, y1: 500, x2: 500, y2: 560, inches: 4.5, label: 'Light switch cover' }; // 60 px of 1600
+    expect(scaleWarnings([sw], room)[0]).toMatch(/Line 1 is short/);
+  });
+  it('skips lines with no height yet', () => {
+    expect(scaleWarnings([{ x1: 0, y1: 0, x2: 0, y2: 10, inches: 0 }], room)).toEqual([]);
+  });
+});

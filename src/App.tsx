@@ -302,6 +302,7 @@ export default function App() {
               <CalibratePanel
                 calibrations={cals}
                 active={activeCal}
+                room={room}
                 onSelect={setActiveCal}
                 onChange={setCals}
                 onDone={() => {

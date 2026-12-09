@@ -1,22 +1,44 @@
+import { useEffect, useRef, useState } from 'react';
 import type { Calibration } from '../lib/types';
-import { REFERENCE_OBJECTS, calibrationBaseY, calibrationPpi, labeled } from '../lib/scale';
+import { REFERENCE_OBJECTS, labeled, scaleWarnings } from '../lib/scale';
+
+type Ref = (typeof REFERENCE_OBJECTS)[number];
 
 interface Props {
   calibrations: Calibration[];
   active: number | null;
+  room: { width: number; height: number };
   onSelect: (i: number | null) => void;
   onChange: (c: Calibration[]) => void;
   onDone: () => void;
 }
 
+/** "What will you measure?" Big things first, since they give truer sizes. */
+function Pick({ onPick }: { onPick: (r: Ref | null) => void }) {
+  return (
+    <div className="chips pick">
+      {REFERENCE_OBJECTS.filter((r) => r.best).map((r) => (
+        <button key={r.label} className="chip big" onClick={() => onPick(r)}>
+          A {r.short} <span>{r.inches}"</span>
+        </button>
+      ))}
+      <button className="chip big" onClick={() => onPick(null)}>
+        Something else
+      </button>
+    </div>
+  );
+}
+
 /**
- * Step 3. Draw first, then say what it was. Every line's height stays editable,
- * so picking the wrong preset is never a dead end.
+ * Step 3. Say what you'll measure (a door is best), then draw it. Every line's height
+ * stays editable, so picking the wrong thing is never a dead end.
  */
-export function CalibratePanel({ calibrations, active, onSelect, onChange, onDone }: Props) {
+export function CalibratePanel({ calibrations, active, room, onSelect, onChange, onDone }: Props) {
   const cur = active != null ? calibrations[active] : null;
   const ready = labeled(calibrations).length > 0;
   const unlabeled = calibrations.findIndex((c) => !(c.inches > 0));
+  // What the next line will be. undefined: not asked yet; null: something else.
+  const [plan, setPlan] = useState<Ref | null | undefined>(undefined);
 
   const update = (i: number, patch: Partial<Calibration>) => onChange(calibrations.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const remove = (i: number) => {
@@ -24,28 +46,49 @@ export function CalibratePanel({ calibrations, active, onSelect, onChange, onDon
     onSelect(null);
   };
 
-  // Two lines that disagree wildly usually mean a wrong height was typed.
-  let warn = '';
-  const ls = labeled(calibrations);
-  if (ls.length === 2) {
-    const [a, b] = ls;
-    const r = calibrationPpi(a) / calibrationPpi(b);
-    const near = Math.abs(calibrationBaseY(a) - calibrationBaseY(b)) < 0.15 * Math.max(calibrationBaseY(a), calibrationBaseY(b));
-    if (near && (r > 1.6 || r < 1 / 1.6)) warn = 'Your two lines disagree a lot for things at the same distance. Check that each height is right.';
-  }
+  // A line drawn after picking what it is gets that height right away.
+  const prevLen = useRef(calibrations.length);
+  useEffect(() => {
+    const grew = calibrations.length > prevLen.current;
+    prevLen.current = calibrations.length;
+    if (!grew) return;
+    const i = calibrations.length - 1;
+    if (plan && !(calibrations[i].inches > 0)) update(i, { label: plan.label, inches: plan.inches });
+    setPlan(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calibrations.length]);
+
+  const warnings = scaleWarnings(calibrations, room);
+  const drawNow = plan
+    ? `Now drag on the photo from the bottom of the ${plan.short} to its very top.`
+    : 'Now drag on the photo from the top of it to the bottom.';
 
   return (
     <div className="card">
       <h2>Measure one thing</h2>
       <p className="note">This tells us how big things are in your photo, so each piece shows at its true size.</p>
 
-      <ol className="guide">
-        <li className={calibrations.length === 0 ? 'now' : 'done'}>
-          Find something with a height you know, like a light switch, a door, or a table. Best if it sits near where the art will go.
-        </li>
-        <li className={calibrations.length === 0 ? '' : 'done'}>On the photo, drag a line from its top to its bottom.</li>
-        <li className={cur && !(cur.inches > 0) ? 'now' : ready ? 'done' : ''}>Tell us what you measured.</li>
-      </ol>
+      {calibrations.length === 0 && (
+        <>
+          {plan === undefined ? (
+            <>
+              <b>What can you see in your photo?</b>
+              <p className="note small">A door is best. Bigger things give truer sizes, and near where the art will go is better still.</p>
+              <Pick onPick={setPlan} />
+            </>
+          ) : (
+            <div className="callout">
+              <b>{drawNow}</b>
+              <p className="note small">
+                A magnifier shows up as you drag, so you can line up the ends.{' '}
+                <button className="link" onClick={() => setPlan(undefined)}>
+                  Change
+                </button>
+              </p>
+            </div>
+          )}
+        </>
+      )}
 
       {cur && active != null && (
         <div className="cal-edit">
@@ -108,17 +151,32 @@ export function CalibratePanel({ calibrations, active, onSelect, onChange, onDon
       {ready && calibrations.length === 1 && active == null && (
         <div className="callout">
           <b>One more line, so pieces resize as you move them</b>
-          <p className="note">
-            Measure something <b>closer to or farther from the camera</b> than your first line, like the front edge of a table, a door or a chair seat.
-            Then pieces get bigger as you drag them toward you and smaller as you push them back.
-          </p>
-          <p className="note small">Just drag on the photo to draw it.</p>
+          {plan === undefined ? (
+            <>
+              <p className="note">
+                Measure something <b>closer to or farther from the camera</b> than your first line, like the front edge of a table or a door
+                across the room. Then pieces get bigger as you drag them toward you and smaller as you push them back.
+              </p>
+              <Pick onPick={setPlan} />
+            </>
+          ) : (
+            <p className="note">
+              {drawNow}{' '}
+              <button className="link" onClick={() => setPlan(undefined)}>
+                Change
+              </button>
+            </p>
+          )}
         </div>
       )}
-      {labeled(calibrations).length === 2 && active == null && !warn && (
+      {labeled(calibrations).length === 2 && active == null && warnings.length === 0 && (
         <p className="note ok">Two lines set. Pieces will resize as you move them closer or farther.</p>
       )}
-      {warn && <p className="error">{warn}</p>}
+      {warnings.map((w) => (
+        <p key={w} className="error">
+          {w}
+        </p>
+      ))}
       {unlabeled >= 0 && active !== unlabeled && <p className="error">Line {unlabeled + 1} needs a height. Tap it to add one.</p>}
 
       {ready && labeled(calibrations).length === 1 && active == null ? (
