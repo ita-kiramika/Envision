@@ -274,14 +274,14 @@ export function Stage(p: Props) {
                   <image href={prod.cutout} x={pl.x - w / 2} y={top} width={w} height={h} />
                 )}
                 {on && !dragging && p.onNudge && (
-                  <g data-handle="size" className="handle" aria-hidden="true">
+                  <g data-handle="size" className="handle" role="img" aria-label="Resize handle: drag to make it bigger or smaller">
                     <circle cx={box.x + box.w} cy={box.y + box.h} r={u * 22} fill="transparent" />
                     <circle cx={box.x + box.w} cy={box.y + box.h} r={u * 11} className="handle-dot" strokeWidth={u * 2} />
                     <path d={resizeIcon(box.x + box.w, box.y + box.h, u)} className="handle-icon" strokeWidth={u * 1.8} />
                   </g>
                 )}
                 {on && !dragging && wall && p.onAngle && (
-                  <g data-handle="turn" className="handle turn" aria-hidden="true">
+                  <g data-handle="turn" className="handle turn" role="img" aria-label="Turn handle: drag sideways to match an angled wall">
                     <line x1={box.x + box.w / 2} y1={box.y + box.h} x2={box.x + box.w / 2} y2={box.y + box.h + u * 30} className="handle-stem" strokeWidth={u * 2} />
                     <circle cx={box.x + box.w / 2} cy={box.y + box.h + u * 30} r={u * 22} fill="transparent" />
                     <circle cx={box.x + box.w / 2} cy={box.y + box.h + u * 30} r={u * 11} className="handle-dot" strokeWidth={u * 2} />

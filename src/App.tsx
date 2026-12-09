@@ -289,7 +289,9 @@ export default function App() {
                       : 'Drag a dot to adjust a line.'
                 : placed.length
                   ? selected
-                    ? 'Drag to move. Drag the round handle to resize.'
+                    ? byId.get(placed.find((q) => q.uid === selected)?.productId ?? '')?.kind === 'wall'
+                      ? 'Drag to move. Round handles resize and turn it.'
+                      : 'Drag to move. The round handle resizes it.'
                     : 'Tap a piece to resize, turn or remove it.'
                   : 'Add a piece from the list.'}
             </div>
