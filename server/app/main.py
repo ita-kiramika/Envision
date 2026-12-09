@@ -6,6 +6,7 @@ POST /api/edit           photo + one mask per circled area + a note for each -> 
                          generative model (generative.py), which is off unless FAL_KEY is set.
 POST /api/remove         photo + brushed mask -> photo with those things erased (JPEG)
 POST /api/cutout         {"image_url": store photo} -> transparent WEBP cutout (used by the catalog sync)
+POST /api/depth          photo -> small map of how far each part is from the camera (binary, see depth.pack)
 POST /api/enhance        photo -> cleaned-up photo (JPEG). The web app brightens in the
                          browser; this server version is kept for future use.
 GET  /api/health
@@ -29,7 +30,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from pydantic import BaseModel
 
-from . import cutout, generative, imaging
+from . import cutout, depth, generative, imaging
 
 MAX_UPLOAD = 15 * 1024 * 1024
 MAX_SIDE = 2400
@@ -39,6 +40,7 @@ if os.environ.get("WARM_UP") == "1":  # set in the Space; tests skip it
     import threading
 
     threading.Thread(target=cutout.warm_up, daemon=True).start()
+    threading.Thread(target=depth.warm_up, daemon=True).start()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "https://envision.kiramika.com,http://localhost:5173,http://localhost:4173").split(",")],
@@ -91,6 +93,17 @@ async def enhance(request: Request, photo: UploadFile = File(...)):
     _limit(request)
     rgb = _fit(cv2.cvtColor(await _read_image(photo), cv2.COLOR_BGR2RGB))
     return _jpeg(await run_in_threadpool(imaging.enhance, rgb))
+
+
+@app.post("/api/depth")
+async def depth_map(request: Request, photo: UploadFile = File(...)):
+    _limit(request)
+    rgb = _fit(cv2.cvtColor(await _read_image(photo), cv2.COLOR_BGR2RGB))
+    try:
+        d = await run_in_threadpool(depth.estimate, rgb)
+    except Exception:  # noqa: BLE001 - model missing or download failed; the app keeps its usual sizing
+        raise HTTPException(503, "Depth isn't available right now.")
+    return Response(depth.pack(d), media_type="application/octet-stream", headers={"cache-control": "no-store"})
 
 
 @app.post("/api/remove")
