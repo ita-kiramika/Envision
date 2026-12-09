@@ -70,9 +70,16 @@ export async function fetchScene(room: RoomPhoto): Promise<RoomScene> {
   if (!AI_URL) throw new Error('no photo tool');
   const fd = new FormData();
   fd.append('photo', await photoBlob(room), 'room.jpg');
-  const res = await fetch(`${AI_URL}/api/scene`, { method: 'POST', body: fd });
-  if (!res.ok) throw new Error(`scene ${res.status}`);
-  return res.json();
+  // The free photo server can be asleep; give up after 90 seconds so nobody is left waiting.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 90_000);
+  try {
+    const res = await fetch(`${AI_URL}/api/scene`, { method: 'POST', body: fd, signal: stop.signal });
+    if (!res.ok) throw new Error(`scene ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function removeMarked(room: RoomPhoto, mask: Blob): Promise<RoomPhoto> {

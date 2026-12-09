@@ -5,6 +5,7 @@ import { REFERENCE_OBJECTS, labeled, scaleWarnings } from '../lib/scale';
 type Ref = (typeof REFERENCE_OBJECTS)[number];
 
 interface Props {
+  doneLabel?: string;
   calibrations: Calibration[];
   active: number | null;
   room: { width: number; height: number };
@@ -35,7 +36,7 @@ function Pick({ onPick }: { onPick: (r: Ref | null) => void }) {
  * Step 3. Say what you'll measure (a door is best), then draw it. Every line's height
  * stays editable, so picking the wrong thing is never a dead end.
  */
-export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect, onChange, onDone }: Props) {
+export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect, onChange, onDone, doneLabel }: Props) {
   const cur = active != null ? calibrations[active] : null;
   const ready = labeled(calibrations).length > 0;
   const unlabeled = calibrations.findIndex((c) => !(c.inches > 0));
@@ -198,7 +199,7 @@ export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect
         </div>
       ) : (
         <button className="btn primary" disabled={!ready} onClick={onDone}>
-          Next: choose pieces
+          {doneLabel ?? 'Next: choose pieces'}
         </button>
       )}
     </div>

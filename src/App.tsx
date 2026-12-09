@@ -58,6 +58,10 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [aspects, setAspects] = useState<Record<string, number>>({});
   const [step, setStep] = useState<Step>('photo');
+  // Each step starts at the top of the page, so the new step's heading and choices are in view.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [step]);
   const [history, setHistory] = useState<RoomPhoto[]>([]);
   const room = history[history.length - 1] ?? null;
   const [cals, setCals] = useState<Calibration[]>([]);
@@ -173,19 +177,18 @@ export default function App() {
     };
   }, [look, base, drawing]);
   // Ask the photo server what's in the room as soon as there's a photo, so it's ready by the Room step.
+  // One request per photo: the answer is kept by photo, so a later state change can't drop it.
+  const sceneAsked = useRef('');
   useEffect(() => {
-    if (!base || !AI_URL || spots || name.current.startsWith('Sample ') || scene?.of === base.src) return;
-    let live = true;
+    if (!base || !AI_URL || spots || name.current.startsWith('Sample ') || sceneAsked.current === base.src) return;
     const src = base.src;
+    sceneAsked.current = src;
     setScene({ of: src, data: null });
     fetchScene(base).then(
-      (data) => live && setScene({ of: src, data }),
-      () => live && setScene({ of: src, data: null, failed: true }),
+      (data) => setScene((s) => (s?.of === src ? { of: src, data } : s)),
+      () => setScene((s) => (s?.of === src ? { of: src, data: null, failed: true } : s)),
     );
-    return () => {
-      live = false;
-    };
-  }, [base, spots, scene]);
+  }, [base, spots]);
   // How far each part of the photo is, so pieces shrink as they move back (own photos only;
   // sample rooms carry their own measured spots). Until it comes back, sizes use the measurement alone.
   const [depth, setDepth] = useState<{ of: string; map: DepthMap } | null>(null);
@@ -352,6 +355,7 @@ export default function App() {
     setSaved('idle');
     setLook('photo');
     setScene(null);
+    sceneAsked.current = '';
     setHidden([]);
     setFurniture([]);
     setPhotoEdits([]);
@@ -534,6 +538,14 @@ export default function App() {
           setFurniture={setFurniture}
           ppiFor={ppiFor}
           onTouchUp={() => setStep('touchup')}
+          onRetry={
+            sameSize
+              ? () => {
+                  sceneAsked.current = '';
+                  setScene(null);
+                }
+              : undefined
+          }
           onDone={() => {
             track('room_ready', null, { look: useDrawing ? 'drawing' : 'photo', out: useDrawing ? hidden.length : photoOut.length, furniture: useDrawing ? furniture.length : 0 });
             setStep('place');
@@ -589,6 +601,7 @@ export default function App() {
           <aside className="side">
             {step === 'scale' ? (
               <CalibratePanel
+                doneLabel={!isSample && ROOM_STEP ? 'Next: your room' : undefined}
                 calibrations={cals}
                 active={activeCal}
                 room={room}

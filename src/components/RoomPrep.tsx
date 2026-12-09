@@ -38,6 +38,7 @@ interface Props {
   setFurniture: (f: Furniture[]) => void;
   ppiFor: (x: number, y: number) => number;
   onTouchUp: () => void;
+  onRetry?: () => void;
   onDone: () => void;
 }
 
@@ -233,6 +234,11 @@ export function RoomPrep(p: Props) {
         <div className="card">
           <h2>Tidy up</h2>
           {sceneMsg && <p className="note small">{sceneMsg}</p>}
+          {p.sceneState === 'failed' && p.onRetry && (
+            <button className="btn quiet" onClick={p.onRetry}>
+              Try again
+            </button>
+          )}
           {p.sceneState === 'ready' && !things.length && <p className="note small">We didn't spot anything to take out.</p>}
           {movable.length > 0 && (
             <>
