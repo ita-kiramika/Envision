@@ -181,8 +181,10 @@ export function pieceSizePx(
   y: number,
   cals: Calibration[],
   nudgePct = 0,
+  /** Pixels per inch from the depth map at the piece's spot, when there is one (see depth.ts). */
+  depthPpi?: number | null,
 ): { w: number; h: number } | null {
-  const ppi = ppiAt(y, cals);
+  const ppi = depthPpi ?? ppiAt(y, cals);
   if (ppi == null) return null;
   const k = ppi * (1 + nudgePct / 100);
   const r = realSize(p, aspect);

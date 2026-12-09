@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { unpackDepth, type DepthMap } from './depth';
 import type { Product, RoomPhoto } from './types';
 
 /**
@@ -51,6 +52,16 @@ export async function editAreas(room: RoomPhoto, masks: Blob[], notes: string[])
     throw new Error('Our photo tool is waking up. Please try again in a minute.');
   }
   return asRoom(res);
+}
+
+/** How far each part of the photo is from the camera. Throws when the photo tool can't say. */
+export async function fetchDepth(room: RoomPhoto): Promise<DepthMap> {
+  if (!AI_URL) throw new Error('no photo tool');
+  const fd = new FormData();
+  fd.append('photo', await photoBlob(room), 'room.jpg');
+  const res = await fetch(`${AI_URL}/api/depth`, { method: 'POST', body: fd });
+  if (!res.ok) throw new Error(`depth ${res.status}`);
+  return unpackDepth(await res.arrayBuffer(), room.width, room.height);
 }
 
 export async function removeMarked(room: RoomPhoto, mask: Blob): Promise<RoomPhoto> {

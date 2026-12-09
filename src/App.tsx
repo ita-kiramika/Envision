@@ -11,10 +11,11 @@ import { ProductDetails } from './components/ProductDetails';
 import { SavedRooms } from './components/SavedRooms';
 import { SampleRooms } from './components/SampleRooms';
 import { sampleToPhoto, ROOM_TYPES, type SampleRoom } from './lib/sampleRooms';
+import { ppiForPiece, type DepthMap } from './lib/depth';
 import { drawingInBrowser } from './lib/drawing';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
-import { fetchProducts } from './lib/api';
+import { fetchDepth, fetchProducts } from './lib/api';
 import { shopLink } from './lib/shopLink';
 import { SavedNudge } from './components/SavedNudge';
 import { labeled, pieceSizePx } from './lib/scale';
@@ -134,6 +135,22 @@ export default function App() {
       live = false;
     };
   }, [look, room, drawing]);
+  // How far each part of the photo is, so pieces shrink as they move back (own photos only;
+  // sample rooms carry their own measured spots). Until it comes back, sizes use the measurement alone.
+  const [depth, setDepth] = useState<{ of: string; map: DepthMap } | null>(null);
+  useEffect(() => {
+    if (!room || spots || name.current.startsWith('Sample ') || depth?.of === room.src) return;
+    let live = true;
+    const src = room.src;
+    fetchDepth(room).then(
+      (map) => live && setDepth({ of: src, map }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [room, spots, depth]);
+  const depthMap = room && depth?.of === room.src ? depth.map : null;
   const isSample = !!spots || name.current.startsWith('Sample ');
   const drawingReady = !!room && drawing?.of === room.src;
   const shown = room && look === 'drawing' && drawingReady ? drawing!.photo : room;
@@ -149,9 +166,9 @@ export default function App() {
     const g = gray.current;
     return g && room && g.src === room.src ? surfaceLines(g.data, g.w, g.h, room, x, halfW, range) : [];
   };
-  const sizeOf = (q: { productId: string; y: number; nudge: number }) => {
+  const sizeOf = (q: { productId: string; x: number; y: number; nudge: number }) => {
     const pr = byId.get(q.productId);
-    return pr ? pieceSizePx(pr, aspects[pr.id] ?? 0.6, q.y, labeled(cals), q.nudge) : null;
+    return pr ? pieceSizePx(pr, aspects[pr.id] ?? 0.6, q.y, labeled(cals), q.nudge, ppiForPiece(depthMap, q.x, q.y, cals)) : null;
   };
 
   const addPiece = (productId: string) => {
@@ -164,7 +181,7 @@ export default function App() {
     // The first tabletop piece stands on the table or shelf top in the middle of the photo, when there is one.
     if (!wall && !last && !spot) y = pickSurface(surfacesNear(room.width / 2, room.width * 0.15, [0.35, 0.92])) ?? y;
     // Then the nearest empty spot along that line, so pieces never land on top of each other.
-    const size = sizeOf({ productId, y, nudge: 0 });
+    const size = sizeOf({ productId, x, y, nudge: 0 });
     if (size) {
       const taken = placed.flatMap((q) => {
         const s = sizeOf(q);
@@ -213,7 +230,7 @@ export default function App() {
     setSelected(null);
   };
 
-  const arrangementBlob = async () => (shown ? renderArrangement(shown, placed, byId, labeled(cals)) : null);
+  const arrangementBlob = async () => (shown ? renderArrangement(shown, placed, byId, labeled(cals), 2400, depthMap) : null);
 
   const savePicture = async () => {
     setSaving(true);
@@ -380,6 +397,7 @@ export default function App() {
               room={shown!}
               mode={step === 'scale' ? 'calibrate' : 'arrange'}
               calibrations={step === 'scale' ? cals : labeled(cals)}
+              depth={step === 'scale' ? null : depthMap}
               activeCal={activeCal}
               onSelectCal={setActiveCal}
               onCalibrationsChange={setCals}

@@ -1,5 +1,6 @@
 import type { Calibration, Placed, Product, RoomPhoto } from './types';
 import { pieceSizePx } from './scale';
+import { ppiForPiece, type DepthMap } from './depth';
 import { columnsBox, stripTransform, wallColumns } from './perspective';
 import { drawContactShadow, drawWallShadow } from './shadow';
 
@@ -27,6 +28,7 @@ export async function renderArrangement(
   products: Map<string, Product>,
   cals: Calibration[],
   maxSide = 2400,
+  depth: DepthMap | null = null,
 ): Promise<Blob> {
   const k = Math.min(1, maxSide / Math.max(room.width, room.height));
   const c = document.createElement('canvas');
@@ -40,7 +42,7 @@ export async function renderArrangement(
     const prod = products.get(p.productId);
     if (!prod) continue;
     const img = await loadImage(prod.cutout);
-    const size = pieceSizePx(prod, img.naturalWidth / img.naturalHeight, p.y, cals, p.nudge);
+    const size = pieceSizePx(prod, img.naturalWidth / img.naturalHeight, p.y, cals, p.nudge, ppiForPiece(depth, p.x, p.y, cals));
     if (size == null) continue;
     const { w, h } = size;
     if (prod.kind === 'wall' && p.angle) {
