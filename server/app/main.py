@@ -169,7 +169,9 @@ async def make_cutout(request: Request, body: CutoutIn):
     _limit(request, per_minute=30)
     try:
         raw = await run_in_threadpool(cutout.fetch_store_image, body.image_url)
-        if body.boxes:
+        if body.boxes and body.kind == "wall":
+            webp, how = await run_in_threadpool(cutout.make_box_crop, raw, body.boxes[0]), "crop"
+        elif body.boxes:
             webp, how = await run_in_threadpool(cutout.make_box_cutout, raw, body.boxes), "box"
         elif body.kind == "wall":
             webp, how = await run_in_threadpool(cutout.make_wall_cutout, raw, 1200, body.aspect)

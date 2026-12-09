@@ -12,6 +12,7 @@ export interface FixRow {
   cutout_boxes: Box[] | null;
   cutout_url: string | null;
   cutout_status: string;
+  kind?: string;
 }
 
 const preview = (u: string, w = 900) => (/static\.wixstatic\.com\/media\//.test(u) && !u.includes('/v1/') ? `${u}/v1/fit/w_${w},h_${w},q_85/file.jpg` : u);
@@ -52,7 +53,7 @@ export function FixPicture({ db, row, onDone }: { db: SupabaseClient; row: FixRo
     setDraft([Math.min(sx, x), Math.min(sy, y), Math.max(sx, x), Math.max(sy, y)]);
   };
   const up = () => {
-    if (draft && draft[2] - draft[0] > 0.03 && draft[3] - draft[1] > 0.03) setBoxes((b) => [...b, draft].slice(0, 12));
+    if (draft && draft[2] - draft[0] > 0.03 && draft[3] - draft[1] > 0.03) setBoxes((b) => (row.kind === 'wall' ? [draft] : [...b, draft].slice(0, 12)));
     start.current = null;
     setDraft(null);
   };
@@ -109,7 +110,9 @@ export function FixPicture({ db, row, onDone }: { db: SupabaseClient; row: FixRo
         </div>
       )}
       <p className="note">
-        Drag a box around the piece. For a set, draw one box around each piece. With no box, the tool picks the main object by itself.
+        {row.kind === 'wall'
+          ? 'Drag a box exactly along the edges of the piece (or its frame). The picture is cut to that box.'
+          : 'Drag a box around the piece. For a set, draw one box around each piece. With no box, the tool picks the main object by itself.'}
       </p>
       <div className="fixpic-work">
         <div

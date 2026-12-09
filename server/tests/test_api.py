@@ -160,3 +160,14 @@ def test_box_cutout_rejects_tiny_boxes():
         assert "too small" in str(e)
     else:
         raise AssertionError("expected a ValueError")
+
+
+def test_box_crop_cuts_wall_art_to_the_box():
+    import io
+    from PIL import Image
+    from app import cutout
+
+    img = Image.new("RGB", (400, 300), "white")
+    buf = io.BytesIO(); img.save(buf, "PNG")
+    out = Image.open(io.BytesIO(cutout.make_box_crop(buf.getvalue(), [0.25, 0.1, 0.75, 0.9], height=240)))
+    assert out.size == (round(200 * 240 / 240), 240)

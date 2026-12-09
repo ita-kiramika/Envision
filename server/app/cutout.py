@@ -144,6 +144,23 @@ def make_box_cutout(raw: bytes, boxes: list[list[float]], height: int = 900) -> 
     return _webp(rgba, height)
 
 
+def make_box_crop(raw: bytes, box: list[float], height: int = 1200) -> bytes:
+    """Wall art: the box Kiramika drew is the piece's edge, so crop to it exactly.
+    Works where finding the edge fails, like a white panel on a white wall."""
+    from PIL import Image
+
+    if len(box) != 4:
+        raise ValueError("Each box needs four numbers.")
+    src = Image.open(io.BytesIO(raw)).convert("RGB")
+    W, H = src.size
+    l, t, r, btm = (min(1.0, max(0.0, float(v))) for v in box)
+    if r - l < 0.02 or btm - t < 0.02:
+        raise ValueError("A box is too small.")
+    rgb = np.array(src.crop((round(l * W), round(t * H), round(r * W), round(btm * H))))
+    alpha = np.full(rgb.shape[:2], 255, np.uint8)
+    return _webp(np.dstack([rgb, alpha]), height)
+
+
 def _order(pts: np.ndarray) -> np.ndarray:
     """Corners as top-left, top-right, bottom-right, bottom-left."""
     s, d = pts.sum(1), np.diff(pts, axis=1).ravel()
