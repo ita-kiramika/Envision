@@ -8,6 +8,7 @@ import {
   furnitureRects,
   lineYAt,
   listed,
+  SMALL,
   thingLabels,
   type Finish,
   type Furniture,
@@ -60,7 +61,7 @@ export function RoomPrep(p: Props) {
   const drag = useRef<{ uid: string; dx: number; dy: number } | null>(null);
   const rows = useRef(new Map<number, HTMLButtonElement>());
 
-  const things = useMemo(() => (scene ? listed(scene).filter((o) => o.area >= 0.002) : []), [scene]);
+  const things = useMemo(() => (scene ? listed(scene).filter((o) => o.area >= SMALL) : []), [scene]);
   const labels = useMemo(() => thingLabels(things), [things]);
   const movable = things.filter((o) => o.kind === 'thing' || o.kind === 'rug');
   const fixtures = things.filter((o) => o.kind === 'fixture');

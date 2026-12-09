@@ -192,6 +192,28 @@ export function guessPpi(scene: RoomScene | null, x: number, w: number, h: numbe
 }
 
 /** A name for each thing that tells look-alikes apart, e.g. "Plant on the left", "Plant in the middle". */
+/** Things too small to list on their own. */
+export const SMALL = 0.002;
+
+/**
+ * The ids to take out, plus any small thing that sits on or touches one of them (a plant's pot,
+ * a book on a table), so nothing is left floating when its neighbour goes.
+ */
+export function withRiders(objects: SceneObject[], ids: Iterable<number>): Set<number> {
+  const out = new Set(ids);
+  const gone = objects.filter((o) => out.has(o.id));
+  for (const o of objects) {
+    if (out.has(o.id) || o.area >= SMALL || (o.kind !== 'thing' && o.kind !== 'rug')) continue;
+    const pad = 0.02;
+    const touches = gone.some(
+      (g) =>
+        o.box[0] < g.box[2] + pad && o.box[2] > g.box[0] - pad && o.box[1] < g.box[3] + pad && o.box[3] > g.box[1] - pad,
+    );
+    if (touches) out.add(o.id);
+  }
+  return out;
+}
+
 export function thingLabels(objects: SceneObject[]): Map<number, string> {
   const out = new Map<number, string>();
   const byName = new Map<string, SceneObject[]>();

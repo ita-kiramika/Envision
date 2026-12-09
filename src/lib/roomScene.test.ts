@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cornerX, furnitureRects, furnitureSurfaces, guessPpi, lineYAt, mainTop, thingLabels, type RoomScene, type SceneObject } from './roomScene';
+import { cornerX, furnitureRects, furnitureSurfaces, guessPpi, lineYAt, mainTop, thingLabels, withRiders, type RoomScene, type SceneObject } from './roomScene';
 
 const obj = (id: number, name: string, x0: number, x1: number): SceneObject => ({
   id, name, kind: 'thing', rings: [], box: [x0, 0.5, x1, 0.8], area: 0.02, color: '#888888', onFloor: true,
@@ -51,3 +51,17 @@ describe('room scene', () => {
     expect(guessPpi(null, 0, 1000, 1100)).toBeCloseTo(10);
   });
 });
+
+describe('withRiders', () => {
+  const small = (id: number, box: [number, number, number, number], area: number, kind: SceneObject['kind'] = 'thing') =>
+    ({ id, name: 'x', kind, rings: [], box, area, color: '#000', onFloor: true }) as SceneObject;
+  it('takes a small thing out with the thing it touches, and leaves others', () => {
+    const plant = small(1, [0.4, 0.1, 0.6, 0.5], 0.05);
+    const pot = small(2, [0.48, 0.5, 0.53, 0.56], 0.001);
+    const cup = small(3, [0.9, 0.9, 0.92, 0.92], 0.0005);
+    const window = small(4, [0.55, 0.0, 0.7, 0.3], 0.001, 'fixture');
+    const out = withRiders([plant, pot, cup, window], [1]);
+    expect([...out].sort()).toEqual([1, 2]);
+  });
+});
+

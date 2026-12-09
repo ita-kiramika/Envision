@@ -18,7 +18,7 @@ import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
 import { AI_URL, fetchDepth, fetchProducts, fetchScene, removeMarked } from './lib/api';
 import { composeRoom, removalMask } from './lib/roomDrawing';
-import { furnitureSurfaces, guessPpi, mainTop, type Furniture, type RoomScene } from './lib/roomScene';
+import { furnitureSurfaces, guessPpi, mainTop, withRiders, type Furniture, type RoomScene } from './lib/roomScene';
 import { arWay, openInRoom } from './lib/ar';
 import { shopLink } from './lib/shopLink';
 import { SavedNudge } from './components/SavedNudge';
@@ -222,7 +222,7 @@ export default function App() {
     if (!composeKey || composed?.key === composeKey || !room) return;
     let live = true;
     const t = setTimeout(() => {
-      composeRoom({ room, scene: sceneData, drawn: drawing!.photo, hidden: new Set(hidden), furniture, ppiFor, skipFurniture: !withFurniture }).then(
+      composeRoom({ room, scene: sceneData, drawn: drawing!.photo, hidden: sceneData ? withRiders(sceneData.objects, hidden) : new Set(hidden), furniture, ppiFor, skipFurniture: !withFurniture }).then(
         (photo) => {
           if (!live) return URL.revokeObjectURL(photo.src);
           setComposed((old) => {
@@ -401,7 +401,7 @@ export default function App() {
     setPrepErr(null);
     setPrepBusy(`Taking out the ${names.join(' and ')}…`);
     try {
-      const mask = await removalMask(sceneData, ids, room.width, room.height);
+      const mask = await removalMask(sceneData, [...withRiders(sceneData.objects, ids)], room.width, room.height);
       const next = await removeMarked(room, mask);
       setHistory((h) => [...h, next]);
       setPhotoEdits((l) => [...l, { src: next.src, ids }]);
