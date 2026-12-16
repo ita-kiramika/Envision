@@ -84,14 +84,14 @@ function LiveNow() {
   );
 }
 
-interface PieceRow extends FixRow { artist: string; kind: string; product_url: string }
+interface PieceRow extends FixRow { artist: string; kind: string; product_url: string; cutout_review: 'good' | 'bad' | null }
 
 const asciiKey = (id: string) => id.normalize('NFKD').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 80) || 'piece';
 
 /** Piece images: see which pieces have no usable image, upload your own, or retry the automatic one. */
 function PieceImages() {
   const [rows, setRows] = useState<PieceRow[] | null>(null);
-  const [show, setShow] = useState<'needs' | 'all'>('needs');
+  const [show, setShow] = useState<'needs' | 'unchecked' | 'bad' | 'good' | 'all'>('unchecked');
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
@@ -100,7 +100,7 @@ function PieceImages() {
   const load = () =>
     db
       .from('products')
-      .select('id,name,artist,kind,cutout_url,cutout_prev_url,cutout_status,product_url,image_url,gallery,cutout_photo,cutout_boxes')
+      .select('id,name,artist,kind,cutout_url,cutout_prev_url,cutout_status,product_url,image_url,gallery,cutout_photo,cutout_boxes,cutout_review')
       .eq('available', true)
       .eq('active', true)
       .order('artist')
@@ -138,6 +138,17 @@ function PieceImages() {
     load();
   };
 
+  /** Good or Needs work; pressing the same one again clears it. Saved right away. */
+  const review = async (p: PieceRow, v: 'good' | 'bad') => {
+    const next = p.cutout_review === v ? null : v;
+    setRows((l) => l && l.map((x) => (x.id === p.id ? { ...x, cutout_review: next } : x)));
+    const { error } = await db.from('products').update({ cutout_review: next, cutout_reviewed_at: next ? new Date().toISOString() : null }).eq('id', p.id);
+    if (error) {
+      setMsg(`Couldn't save that: ${error.message}`);
+      load();
+    }
+  };
+
   const retry = async (p: PieceRow) => {
     await db.from('products').update({ cutout_status: 'pending' }).eq('id', p.id);
     setMsg(`${p.name} is queued for the automatic image again.`);
@@ -147,12 +158,23 @@ function PieceImages() {
   if (!rows) return <p className="note">Loading…</p>;
   const needle = q.trim().toLowerCase();
   const shown = rows
-    .filter((r) => show === 'all' || r.cutout_status === 'failed' || !r.cutout_url)
+    .filter((r) =>
+      show === 'all'
+        ? true
+        : show === 'needs'
+          ? r.cutout_status === 'failed' || !r.cutout_url
+          : show === 'unchecked'
+            ? !!r.cutout_url && !r.cutout_review
+            : r.cutout_review === show,
+    )
     .filter((r) => !needle || `${r.name} ${r.artist}`.toLowerCase().includes(needle));
   const counts = {
     failed: rows.filter((r) => r.cutout_status === 'failed').length,
     pending: rows.filter((r) => r.cutout_status === 'pending').length,
     manual: rows.filter((r) => r.cutout_status === 'manual').length,
+    unchecked: rows.filter((r) => r.cutout_url && !r.cutout_review).length,
+    bad: rows.filter((r) => r.cutout_review === 'bad').length,
+    good: rows.filter((r) => r.cutout_review === 'good').length,
   };
 
   return (
@@ -162,16 +184,25 @@ function PieceImages() {
         {counts.failed} failed · {counts.pending} still being made · {counts.manual} uploaded by you. For tabletop pieces, upload a PNG with a see-through background, cropped
         close. For wall art, a straight-on photo of just the piece is enough.
       </p>
+      <p className="note">
+        Check each cutout: click a picture to see it large, then mark it <b>Good</b> or <b>Needs work</b>. {counts.good} good · {counts.bad} need work ·{' '}
+        {counts.unchecked} not checked yet. A new cutout starts unchecked again.
+      </p>
       <div className="row wrapgap toolbar">
-        <div className="seg2" role="group" aria-label="Show">
-          <button aria-pressed={show === 'needs'} onClick={() => setShow('needs')}>Needs an image</button>
-          <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>All pieces</button>
+        <div className="seg2 seg-review" role="group" aria-label="Show">
+          <button aria-pressed={show === 'unchecked'} onClick={() => setShow('unchecked')}>Not checked ({counts.unchecked})</button>
+          <button aria-pressed={show === 'bad'} onClick={() => setShow('bad')}>Needs work ({counts.bad})</button>
+          <button aria-pressed={show === 'good'} onClick={() => setShow('good')}>Good ({counts.good})</button>
+          <button aria-pressed={show === 'needs'} onClick={() => setShow('needs')}>No image</button>
+          <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>All</button>
         </div>
         <input className="search" type="search" placeholder="Search pieces or artists" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {msg && <p className="note ok">{msg}</p>}
       {shown.length === 0 ? (
-        <p className="note">Nothing here. Every piece has an image.</p>
+        <p className="note">
+          {show === 'unchecked' ? 'Every cutout has been checked.' : show === 'bad' ? 'Nothing marked Needs work.' : show === 'good' ? 'Nothing marked Good yet.' : 'Nothing here. Every piece has an image.'}
+        </p>
       ) : (
         <ul className="piece-rows">
           {shown.map((p) => (
@@ -188,6 +219,16 @@ function PieceImages() {
                 </small>
               </div>
               <div className="row wrapgap">
+                {p.cutout_url && (
+                  <span className="review-pick" role="group" aria-label={`Cutout of ${p.name}`}>
+                    <button className="good" aria-pressed={p.cutout_review === 'good'} onClick={() => review(p, 'good')}>
+                      Good
+                    </button>
+                    <button className="bad" aria-pressed={p.cutout_review === 'bad'} onClick={() => review(p, 'bad')}>
+                      Needs work
+                    </button>
+                  </span>
+                )}
                 <label className={`btn small primary${busy === p.id ? ' disabled' : ''}`}>
                   {busy === p.id ? 'Uploading…' : 'Upload image'}
                   <input

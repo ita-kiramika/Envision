@@ -103,3 +103,14 @@
 .switch-row span { display: grid; gap: 2px; flex: 1; }
 .switch-row small { color: #6b5b45; }
 .switch-row em { font-style: normal; font-size: 13px; color: #6b5b45; }
+
+.seg-review { display: flex; flex-wrap: wrap; border-radius: 12px; }
+.seg-review button { padding: 8px 14px; }
+.review-pick { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.review-pick button { border: 0; background: transparent; padding: 6px 12px; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; min-height: 36px; }
+.review-pick button + button { border-left: 1px solid var(--line); }
+.review-pick .good[aria-pressed='true'] { background: #3f5222; color: #fff; }
+.review-pick .bad[aria-pressed='true'] { background: #a4402a; color: #fff; }
+.piece-rows li { grid-template-columns: 88px minmax(0, 1fr) auto; }
+.piece-rows .thumb { width: 88px; height: 88px; }
+@media (max-width: 640px) { .piece-rows li { grid-template-columns: 72px minmax(0, 1fr); } .piece-rows .thumb { width: 72px; height: 72px; } }
