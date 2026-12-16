@@ -33,7 +33,7 @@ export function ProductDetails({ product: p, onClose, onAdd }: { product: Produc
           </p>
           {canFloat(p) && (
             <p className="note">
-              <b>Floating frame:</b> you can try this piece in a pine, cherry, maple or walnut floating frame on your photo. {frameWords(p)}.
+              <b>Floating frame:</b> you can try this piece in a pine, cherry, maple or walnut floating frame on your photo. {frameWords(p)}. Frames are ordered through a live consult.
             </p>
           )}
           {p.description && <p className="desc">{p.description}</p>}

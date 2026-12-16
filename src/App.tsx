@@ -713,7 +713,15 @@ export default function App() {
                         </li>
                       ))}
                     </ul>
-                    {frames.length > 0 && <p className="note small">Ask us for the frame when you order, or in a live consult.</p>}
+                    {frames.length > 0 && (
+                      <p className="note small">
+                        Frames are ordered through a live consult.{' '}
+                        <button className="link tight" onClick={() => { setConsultOpen(true); track('consult_opened', null, { from: 'frame note' }); }}>
+                          Request one
+                        </button>{' '}
+                        and we'll include your frame choice.
+                      </p>
+                    )}
                     {total != null && (placedProducts.length > 1 || frames.length > 0) && (
                       <p className="total">
                         Together: <b>${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
