@@ -58,6 +58,12 @@ export function ConsultForm({ pieces, editRequests, getImage, onClose }: Props) 
               Talk through placement, sizing and pieces with someone from Kiramika. We'll include your photo
               {pieces.length ? ` and the ${pieces.length === 1 ? 'piece' : `${pieces.length} pieces`} you placed` : ''}.
             </p>
+            {pieces.some((p) => p.name.includes('floating frame')) && (
+              <p className="note small">
+                Your frame choice is included:{' '}
+                {pieces.filter((p) => p.name.includes('floating frame')).map((p) => p.name).join('; ')}.
+              </p>
+            )}
             <div className="grid2">
               <label className="field">
                 <span>Name</span>
