@@ -40,6 +40,18 @@ h1, h2 { font-family: var(--head); font-weight: 400; text-transform: uppercase; 
 @keyframes kr-swirl-in { from { transform: rotate(-600deg) scale(.2); opacity: 0; } 60% { opacity: 1; } to { transform: none; } }
 @keyframes kr-spin { from { transform: rotate(0); } 55% { transform: rotate(-380deg) scale(1.12); } to { transform: rotate(-360deg); } }
 @keyframes kr-sway { 0%, 100% { transform: none; } 30% { transform: rotate(-4deg); } 65% { transform: rotate(2.5deg); } }
+/* Envision mark: viewfinder corners close in around the swirl as it spins in. */
+.env-corner { fill: none !important; stroke: #506f27; stroke-width: 26; stroke-linecap: round; stroke-linejoin: round; transform-box: view-box; animation: env-focus 1.3s cubic-bezier(.2, .8, .25, 1.15) .1s both; }
+.env-c0 { --dx: -60px; --dy: -60px; }
+.env-c1 { --dx: 60px; --dy: -60px; }
+.env-c2 { --dx: 60px; --dy: 60px; }
+.env-c3 { --dx: -60px; --dy: 60px; }
+@keyframes env-focus { from { transform: translate(var(--dx), var(--dy)); opacity: 0; } 35% { opacity: 1; } to { transform: none; } }
+.brand:hover .env-corner, .brand:focus-visible .env-corner { animation: env-blink 1s ease-in-out both; }
+@keyframes env-blink { 0%, 100% { transform: none; } 40% { transform: translate(calc(var(--dx) * -.25), calc(var(--dy) * -.25)); } }
+.env-word { display: flex; flex-direction: column; line-height: 1.05; }
+.env-word small { font-family: var(--body, inherit); font-size: 12px; letter-spacing: .04em; color: var(--mute); margin-top: 3px; }
+@media (prefers-reduced-motion: reduce) { .env-corner, .brand:hover .env-corner, .brand:focus-visible .env-corner { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .kr-swirl, .kr-leaf, .brand:hover .kr-swirl, .brand:focus-visible .kr-swirl { animation: none; } }
 .brand span { font-family: var(--head); font-size: 20px; letter-spacing: 0.14em; }
 .top-links { display: flex; gap: 22px; }
@@ -196,6 +208,7 @@ textarea { resize: vertical; }
   .top { padding: 10px 0; margin-bottom: 14px; }
   .brand img, .brand .kr-mark { width: 36px; height: 36px; }
   .brand span { font-size: 17px; }
+  .env-word small { font-size: 11px; }
   .top-links { gap: 14px; }
   .intro p { font-size: 16.5px; }
   .steps { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }

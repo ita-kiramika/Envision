@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { KiramikaMark } from '../components/KiramikaMark';
+import { EnvisionMark } from '../components/KiramikaMark';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { FloatFrames } from './FloatFrames';
 import { SizeReview } from './SizeReview';
@@ -434,8 +434,11 @@ export function Admin() {
     <div className="app admin">
       <header className="top">
         <a className="brand" href="../">
-          <KiramikaMark />
-          <span>KIRAMIKA</span>
+          <EnvisionMark />
+          <span className="env-word">
+            ENVISION
+            <small>Admin</small>
+          </span>
         </a>
         {session && (
           <nav className="top-links">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SHIPPING_NOTE } from './lib/shipping';
-import { KiramikaMark } from './components/KiramikaMark';
+import { EnvisionMark } from './components/KiramikaMark';
 import type { Calibration, Placed, Product, RoomPhoto } from './lib/types';
 import { Stage } from './components/Stage';
 import { Uploader } from './components/Uploader';
@@ -491,9 +491,12 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <a className="brand" href="https://www.kiramika.com" aria-label="Kiramika home">
-          <KiramikaMark />
-          <span>KIRAMIKA</span>
+        <a className="brand env-brand" href="https://www.kiramika.com" aria-label="Envision by Kiramika. Go to kiramika.com">
+          <EnvisionMark />
+          <span className="env-word">
+            ENVISION
+            <small>by Kiramika</small>
+          </span>
         </a>
         <nav className="top-links">
           <a href="https://www.kiramika.com/shop">Shop</a>
