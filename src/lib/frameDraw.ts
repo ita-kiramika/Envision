@@ -41,7 +41,7 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     // The wood panel behind the piece: its own straight grain, a shade deeper than the frame.
     shapes.push({ k: 'fill', pts: gap, color: look.gap });
     shapes.push({ k: 'fill', pts: gap, color: '#000000', alpha: 0.08 });
-    for (const l of backingGrain(gap, pxPerIn, `${pl.uid}-${pl.frame}`)) shapes.push({ k: 'line', pts: l.pts, color: look.grain, width: l.width, alpha: l.opacity * 0.85 });
+    for (const l of backingGrain(gap, pxPerIn, `${pl.uid}-${pl.frame}`)) shapes.push({ k: 'line', pts: l.pts, color: look.grain, width: l.width, alpha: Math.min(1, l.opacity) });
     // The frame's inner wall throws a shadow onto the panel, mostly from the top and left,
     // and a crisp dark line marks where the frame ends and the panel begins.
     const piece = ring(0);

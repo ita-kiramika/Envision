@@ -275,7 +275,7 @@ export function backingGrain(gap: Pt[], pxPerIn: number, seed: string): GrainLin
       const t = t0 + a1 * Math.sin(2 * Math.PI * (f1 * u + p1)) + a2 * Math.sin(2 * Math.PI * (f2 * u + p2));
       pts.push(lerp(along(top, u), along(bottom, u), Math.min(Math.max(t, 0.01), 0.99)));
     }
-    lines.push({ pts, width: pxPerIn * (0.01 + rnd() * 0.02), opacity: 0.18 + rnd() * 0.28 });
+    lines.push({ pts, width: pxPerIn * (0.012 + rnd() * 0.022), opacity: 0.28 + rnd() * 0.34 });
   }
   return lines;
 }
