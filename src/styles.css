@@ -354,7 +354,10 @@ textarea { resize: vertical; }
 .wood .swatch { width: 26px; height: 18px; border-radius: 3px; border: 2px solid; }
 .frame-size { margin: 4px 0 0; color: var(--ink); }
 .frame-chooser.compact .note { font-size: 13.5px; }
-.tray small.frame-tag { color: var(--olive); }
+.tray .frame-tag { display: inline-flex; align-items: center; gap: 5px; width: fit-content; margin: 4px 0 2px; padding: 2px 9px; border-radius: 999px; background: #e8ecdc; color: #3f5222; font-size: 13px; font-weight: 600; }
+.tray li:has(.frame-tag) img { box-shadow: 0 0 0 2px #c9b48a; }
+.frame-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin: 0 0 10px; padding: 6px 14px; border: 1px solid #b8c39c; border-radius: 999px; background: #f2f4ea; color: #3f5222; font-size: 14.5px; cursor: pointer; }
+.frame-filter.on { background: #3f5222; border-color: #3f5222; color: #fff; }
 .shop li.frame-line { grid-template-columns: minmax(0, 1fr) auto; font-size: 14.5px; color: var(--mute); }
 .frame-chooser.compact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .frame-chooser.compact .frame-size { flex-basis: 100%; margin: 0; }

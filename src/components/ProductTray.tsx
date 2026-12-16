@@ -25,12 +25,15 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const [angleNote, setAngleNote] = useState('');
+  const [framedOnly, setFramedOnly] = useState(false);
   const sel = placed.find((p) => p.uid === selected);
   const selProduct = sel && products.find((p) => p.id === sel.productId);
   const needle = q.trim().toLowerCase();
   const shown = products
     .filter((p) => kind === 'all' || (p.kind ?? 'object') === kind)
+    .filter((p) => !framedOnly || canFloat(p, aspects[p.id]))
     .filter((p) => !needle || `${p.name} ${p.artist}`.toLowerCase().includes(needle));
+  const framable = products.filter((p) => canFloat(p, aspects[p.id])).length;
   const hasWall = products.some((p) => p.kind === 'wall');
 
   return (
@@ -113,6 +116,12 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
           ))}
         </div>
       )}
+      {framable > 0 && (
+        <button className={`frame-filter${framedOnly ? ' on' : ''}`} aria-pressed={framedOnly} onClick={() => setFramedOnly((v) => !v)}>
+          <FrameMark />
+          {framedOnly ? `Showing pieces you can frame (${framable}). Show all` : `Show pieces you can frame (${framable})`}
+        </button>
+      )}
       {products.length === 0 ? <p className="note">Loading pieces…</p> : shown.length === 0 && <p className="note">No pieces match.</p>}
       <ul className="tray scroll-list">
         {shown.map((p) => {
@@ -125,7 +134,12 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
                 <small>
                   {p.artist} · {sizeLabel(p, aspects[p.id])}{p.price ? ` · ${p.price}` : ''}
                 </small>
-                {canFloat(p, aspects[p.id]) && <small className="frame-tag">Floating frame available</small>}
+                {canFloat(p, aspects[p.id]) && (
+                  <span className="frame-tag">
+                    <FrameMark />
+                    Floating frame available
+                  </span>
+                )}
                 <button className="link tight" onClick={() => onDetails(p.id)}>
                   Details
                 </button>
@@ -139,5 +153,15 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
       </ul>
 
     </div>
+  );
+}
+
+/** A small picture-frame mark for anything about floating frames. */
+function FrameMark() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="13" height="13" rx="1" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <rect x="4.5" y="4.5" width="7" height="7" fill="currentColor" opacity="0.45" />
+    </svg>
   );
 }

@@ -3,7 +3,7 @@ import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
 import { ppiForPiece, type DepthMap } from '../lib/depth';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
-import { canFloat, frameOutlines, GAP_COLOR, pieceInches, pointsAttr, wood as woodLook, type Wood } from '../lib/floatFrame';
+import { canFloat, frameOutlines, pieceInches, pointsAttr, wood as woodLook, type Wood } from '../lib/floatFrame';
 import { columnsBox, stripTransform, wallColumns } from '../lib/perspective';
 import { barPlace, cornerHandle, loupeBox, clampNudge, dragAngle, nudgeWords, resizeNudge } from '../lib/handles';
 import { PieceBar } from './PieceBar';
@@ -287,7 +287,7 @@ export function Stage(p: Props) {
                 {frame && (
                   <g className="float-frame" aria-hidden="true">
                     <polygon points={pointsAttr(frame.outer)} fill={woodLook(frame.wood).face} stroke={woodLook(frame.wood).edge} strokeWidth={frame.pxPerIn * 0.06} strokeLinejoin="miter" />
-                    <polygon points={pointsAttr(frame.gap)} fill={GAP_COLOR} />
+                    <polygon points={pointsAttr(frame.gap)} fill={woodLook(frame.wood).gap} />
                   </g>
                 )}
                 {cols ? (

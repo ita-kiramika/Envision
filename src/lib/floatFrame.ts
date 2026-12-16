@@ -9,11 +9,12 @@ import { wallColumns, type View } from './perspective';
  */
 export type Wood = 'pine' | 'cherry' | 'maple' | 'walnut';
 
-export const WOODS: { id: Wood; name: string; face: string; edge: string }[] = [
-  { id: 'pine', name: 'Pine', face: '#dcbf8f', edge: '#b9965f' },
-  { id: 'cherry', name: 'Cherry', face: '#9c5b3b', edge: '#6f3b23' },
-  { id: 'maple', name: 'Maple', face: '#e6d3ab', edge: '#c4ab7c' },
-  { id: 'walnut', name: 'Walnut', face: '#5e4030', edge: '#3b271c' },
+/** gap: the inside of the frame seen in the space around the canvas, a shaded tone of the same wood. */
+export const WOODS: { id: Wood; name: string; face: string; edge: string; gap: string }[] = [
+  { id: 'pine', name: 'Pine', face: '#dcbf8f', edge: '#b9965f', gap: '#c7a672' },
+  { id: 'cherry', name: 'Cherry', face: '#9c5b3b', edge: '#6f3b23', gap: '#81482d' },
+  { id: 'maple', name: 'Maple', face: '#e6d3ab', edge: '#c4ab7c', gap: '#d2bb8f' },
+  { id: 'walnut', name: 'Walnut', face: '#5e4030', edge: '#3b271c', gap: '#493124' },
 ];
 
 export const DEFAULT_WOOD: Wood = 'maple';
@@ -115,4 +116,3 @@ export function wood(id: Wood) {
   return WOODS.find((x) => x.id === id) ?? WOODS[0];
 }
 
-export const GAP_COLOR = '#1c1713';

@@ -3,7 +3,7 @@ import { pieceSizePx } from './scale';
 import { ppiForPiece, type DepthMap } from './depth';
 import { columnsBox, stripTransform, wallColumns } from './perspective';
 import { drawContactShadow, drawWallShadow } from './shadow';
-import { canFloat, frameOutlines, GAP_COLOR, pieceInches, wood as woodLook } from './floatFrame';
+import { canFloat, frameOutlines, pieceInches, wood as woodLook } from './floatFrame';
 
 const imgCache = new Map<string, Promise<HTMLImageElement>>();
 export function loadImage(src: string): Promise<HTMLImageElement> {
@@ -68,7 +68,7 @@ export async function renderArrangement(
       ctx.strokeStyle = look.edge;
       ctx.stroke();
       poly(frame.gap);
-      ctx.fillStyle = GAP_COLOR;
+      ctx.fillStyle = look.gap;
       ctx.fill();
     }
     if (prod.kind === 'wall' && p.angle) {
