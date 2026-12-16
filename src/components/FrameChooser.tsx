@@ -72,7 +72,7 @@ export function FrameChooser({ product, aspect, wood, float = DEFAULT_FLOAT, onC
             <rect x="3" y="3" width="18" height="18" rx="1" />
             <rect x="7" y="7" width="10" height="10" />
           </svg>
-          {wood ? (compact ? 'No frame' : 'Remove floating frame') : 'Add a floating frame'}
+          {wood ? (compact ? 'Remove frame' : 'Remove floating frame') : 'Add a floating frame'}
         </button>
         <ThamesCredit />
       </div>

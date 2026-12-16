@@ -32,7 +32,7 @@ export function FramingChooser({ product, aspect, framing, onChange, compact, on
             <rect x="6.5" y="6.5" width="11" height="11" />
             <rect x="9" y="9" width="6" height="6" />
           </svg>
-          {f ? (compact ? 'No frame' : 'Remove frame') : 'Try it framed'}
+          {f ? 'Remove frame' : 'Try it framed'}
         </button>
       </div>
       {f && (
