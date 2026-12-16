@@ -356,14 +356,17 @@ export function Stage(p: Props) {
   if (sel && selGeom) {
     const b = selGeom.box;
     const k = 1 / u;
+    // Place it within the part of the photo in view, so zooming in doesn't push it over the piece.
+    const zx = zoom.x * k;
+    const zy = zoom.y * k;
     const place = barPlace(
-      { left: b.x * k, top: b.y * k, right: (b.x + b.w) * k, bottom: (b.y + b.h) * k },
-      { w: view.w, h: view.h },
+      { left: b.x * k - zx, top: b.y * k - zy, right: (b.x + b.w) * k - zx, bottom: (b.y + b.h) * k - zy },
+      { w: view.w / zoom.s, h: view.h / zoom.s },
       barSize,
       14,
       selGeom.wall ? 48 : 16,
     );
-    barPos = { left: place.left + view.ox, top: place.top + view.oy };
+    barPos = { left: place.left + zx + view.ox, top: place.top + zy + view.oy };
     const area = barRef.current?.offsetParent as HTMLElement | null | undefined;
     if (area) {
       const maxL = Math.max(0, area.clientWidth - barSize.w);
