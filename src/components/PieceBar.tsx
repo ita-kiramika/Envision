@@ -1,4 +1,4 @@
-import { forwardRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { forwardRef, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Placed, Product } from '../lib/types';
 import type { Wood } from '../lib/floatFrame';
 import { FrameChooser } from './FrameChooser';
@@ -23,6 +23,8 @@ interface Props {
   onFraming?: (f: Framing | undefined) => void;
   aspect?: number;
   onClose: () => void;
+  /** Drag the box by its top line, so it can be moved off the piece. */
+  onMoveBy?: (dx: number, dy: number) => void;
 }
 
 const STEP = 3;
@@ -31,9 +33,37 @@ const STEP = 3;
 export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, ref) {
   const [note, setNote] = useState('');
   const n = p.placed.nudge;
+  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!p.onMoveBy || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    p.onMoveBy!(e.clientX - d.x, e.clientY - d.y);
+    drag.current = { ...d, x: e.clientX, y: e.clientY };
+  };
+  const up = () => { drag.current = null; };
+  const key = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const m: Record<string, [number, number]> = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
+    const v = m[e.key];
+    if (!v || !p.onMoveBy) return;
+    e.preventDefault();
+    p.onMoveBy(v[0], v[1]);
+  };
   return (
     <div ref={ref} className="piece-bar" style={p.style} role="toolbar" aria-label={`${p.product.name} controls`}>
-      <div className="pb-head">
+      <div className={`pb-head${p.onMoveBy ? ' movable' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        {p.onMoveBy && (
+          <span className="pb-grip" role="button" tabIndex={0} aria-label="Move these controls. Drag, or use the arrow keys." title="Drag to move this box" onKeyDown={key}>
+            <svg viewBox="0 0 12 18" width="10" height="15" aria-hidden="true">
+              {[3, 9].map((x) => [3, 9, 15].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.6" />))}
+            </svg>
+          </span>
+        )}
         <b>{p.product.name}</b>
         <span>{note || p.sizeWords}</span>
         <button className="pb-x" onClick={p.onClose} aria-label="Close these controls">

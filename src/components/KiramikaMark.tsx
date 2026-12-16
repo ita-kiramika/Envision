@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 // The Kiramika leaf and swirl, traced from the logo, so the swirl can move.
 // The swirl spins in when the page opens and turns again on hover or focus.
 // Motion is off when the visitor asks for reduced motion (see styles.css).
@@ -17,12 +18,18 @@ const CORNERS = [
 ];
 
 /**
- * The Envision mark: the Kiramika leaf and swirl inside viewfinder corners. On page open the swirl
- * spins in while the corners close in around it, like a camera focusing.
+ * The Envision mark: the Kiramika leaf and swirl inside viewfinder corners. On page open the corners
+ * fly in and the swirl spins in, then both do the hover move once, like a camera focusing. The
+ * intro class comes off afterwards so leaving a hover never replays the entrance.
  */
 export function EnvisionMark({ size = 44 }: { size?: number }) {
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setIntro(false), 2600);
+    return () => window.clearTimeout(t);
+  }, []);
   return (
-    <svg className="kr-mark env-mark" width={size} height={size} viewBox="-56 -56 361 361" aria-hidden="true" focusable="false">
+    <svg className={`kr-mark env-mark${intro ? ' intro' : ''}`} width={size} height={size} viewBox="-56 -56 361 361" aria-hidden="true" focusable="false">
       <g className="env-corners">
         {CORNERS.map((dd, i) => (
           <path key={i} className={`env-corner env-c${i}`} d={dd} />

@@ -206,6 +206,9 @@ export function Stage(p: Props) {
   const selGeom = sel ? geom(sel) : null;
   const barRef = useRef<HTMLDivElement>(null);
   const [barSize, setBarSize] = useState({ w: 280, h: 96 });
+  // How far the person has dragged the controls box away from its spot by the piece.
+  const [barOff, setBarOff] = useState({ dx: 0, dy: 0 });
+  useEffect(() => setBarOff({ dx: 0, dy: 0 }), [p.selected]);
   useLayoutEffect(() => {
     const b = barRef.current;
     if (b && (Math.abs(b.offsetWidth - barSize.w) > 1 || Math.abs(b.offsetHeight - barSize.h) > 1)) setBarSize({ w: b.offsetWidth, h: b.offsetHeight });
@@ -222,7 +225,17 @@ export function Stage(p: Props) {
       selGeom.wall ? 48 : 16,
     );
     barPos = { left: place.left + view.ox, top: place.top + view.oy };
+    const area = barRef.current?.offsetParent as HTMLElement | null | undefined;
+    if (area) {
+      const maxL = Math.max(0, area.clientWidth - barSize.w);
+      const maxT = Math.max(0, area.clientHeight - barSize.h);
+      barPos = {
+        left: Math.min(maxL, Math.max(0, barPos.left + barOff.dx)),
+        top: Math.min(maxT, Math.max(0, barPos.top + barOff.dy)),
+      };
+    }
   }
+  const moveBar = (dx: number, dy: number) => setBarOff((o) => ({ dx: o.dx + dx, dy: o.dy + dy }));
   const lines = draft ? [...p.calibrations, draft] : p.calibrations;
 
   return (
@@ -395,6 +408,7 @@ export function Stage(p: Props) {
         onFraming={p.onFraming && canFrame(selGeom.prod) ? (f) => p.onFraming!(sel.uid, f) : undefined}
         aspect={p.aspects[selGeom.prod.id]}
         onClose={() => p.onSelect(null)}
+        onMoveBy={moveBar}
       />
     )}
     </>

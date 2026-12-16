@@ -71,6 +71,7 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [aspects, setAspects] = useState<Record<string, number>>({});
   const [step, setStep] = useState<Step>('photo');
+  const [introKey, setIntroKey] = useState(0);
   // Each step starts at the top of the page, so the new step's heading and choices are in view.
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -491,14 +492,32 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <a className="brand env-brand" href="https://www.kiramika.com" aria-label="Envision by Kiramika. Go to kiramika.com">
-          <EnvisionMark />
-          <span className="env-word">
+        <a
+          className="brand env-brand"
+          href="./"
+          aria-label="Envision by Kiramika. Go to the Envision home page"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            if (room && placed.length && saved !== 'saved' && !window.confirm('Go back to the start? The pieces you placed on this photo will not be kept.')) return;
+            reset();
+            setStep('photo');
+            setIntroKey((k) => k + 1);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        >
+          <EnvisionMark key={introKey} />
+          <span className="env-word" key={`w${introKey}`}>
             ENVISION
             <small>by Kiramika</small>
           </span>
         </a>
         <nav className="top-links">
+          <a className="home-link" href="https://www.kiramika.com">
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
+            <span className="hl-long">Kiramika home</span>
+            <span className="hl-short">Kiramika</span>
+          </a>
           <a href="https://www.kiramika.com/shop">Shop</a>
           <a href="https://www.kiramika.com/about">About</a>
         </nav>
