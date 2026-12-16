@@ -244,3 +244,38 @@ export function frameGrain(outer: Pt[], gap: Pt[], pxPerIn: number, seed: string
   const miters = [0, n - 1, n, 2 * n - 1].map((i): [Pt, Pt] => [outer[i], gap[i]]);
   return { sides, lines, miters };
 }
+
+/**
+ * Grain for the wood panel behind the piece inside a Thames frame: one board, so the figure runs
+ * straight across from side to side, finer and fainter than on the frame so the two read apart.
+ * The piece is drawn on top, so lines under it never show.
+ */
+export function backingGrain(gap: Pt[], pxPerIn: number, seed: string): GrainLine[] {
+  const n = gap.length / 2;
+  const top = gap.slice(0, n);
+  const bottom = Array.from({ length: n }, (_, i) => gap[2 * n - 1 - i]);
+  const hIn = Math.hypot(bottom[0][0] - top[0][0], bottom[0][1] - top[0][1]) / pxPerIn;
+  const rnd = seeded(`${seed}-back`);
+  const count = Math.max(5, Math.round(hIn / 0.4));
+  const STEPS = 40;
+  const lines: GrainLine[] = [];
+  for (let j = 0; j < count; j++) {
+    const t0 = (j + 0.5 + (rnd() - 0.5) * 0.7) / count;
+    const a1 = (0.004 + rnd() * 0.012) * Math.min(1, 8 / hIn);
+    const f1 = 0.5 + rnd() * 1.8;
+    const p1 = rnd();
+    const a2 = rnd() * 0.004;
+    const f2 = 3 + rnd() * 5;
+    const p2 = rnd();
+    const u0 = rnd() < 0.3 ? rnd() * 0.5 : 0;
+    const u1 = rnd() < 0.3 ? 0.5 + rnd() * 0.5 : 1;
+    const pts: Pt[] = [];
+    for (let s = 0; s <= STEPS; s++) {
+      const u = u0 + ((u1 - u0) * s) / STEPS;
+      const t = t0 + a1 * Math.sin(2 * Math.PI * (f1 * u + p1)) + a2 * Math.sin(2 * Math.PI * (f2 * u + p2));
+      pts.push(lerp(along(top, u), along(bottom, u), Math.min(Math.max(t, 0.01), 0.99)));
+    }
+    lines.push({ pts, width: pxPerIn * (0.01 + rnd() * 0.02), opacity: 0.18 + rnd() * 0.28 });
+  }
+  return lines;
+}

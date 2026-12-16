@@ -1,6 +1,6 @@
 import type { Placed, Product } from './types';
 import type { View } from './perspective';
-import { canFloat, frameGrain, pieceInches, ringBand, ringSides, wallRing, wood as woodLook, FACE_IN, DEFAULT_FLOAT, type Pt } from './floatFrame';
+import { backingGrain, canFloat, frameGrain, pieceInches, ringBand, ringSides, wallRing, wood as woodLook, FACE_IN, DEFAULT_FLOAT, type Pt } from './floatFrame';
 import { canFrame, finishLook, matLook, MOULDING_IN } from './pictureFrame';
 
 /**
@@ -38,7 +38,18 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     for (const sd of grain.sides) shapes.push({ k: 'fill', pts: sd.pts, color: sd.color, alpha: sd.opacity });
     for (const [a, b] of grain.miters) shapes.push({ k: 'line', pts: [a, b], color: look.edge, width: pxPerIn * 0.025, alpha: 0.7 });
     shapes.push({ k: 'line', pts: outer, color: look.edge, width: pxPerIn * 0.06, closed: true });
+    // The wood panel behind the piece: its own straight grain, a shade deeper than the frame.
     shapes.push({ k: 'fill', pts: gap, color: look.gap });
+    shapes.push({ k: 'fill', pts: gap, color: '#000000', alpha: 0.08 });
+    for (const l of backingGrain(gap, pxPerIn, `${pl.uid}-${pl.frame}`)) shapes.push({ k: 'line', pts: l.pts, color: look.grain, width: l.width, alpha: l.opacity * 0.85 });
+    // The frame's inner wall throws a shadow onto the panel, mostly from the top and left,
+    // and a crisp dark line marks where the frame ends and the panel begins.
+    const piece = ring(0);
+    const lip = Math.min(0.35, 0.18 / Math.max(float, 0.125));
+    shapes.push({ k: 'fill', pts: ringBand(gap, piece, 0, 0, Math.min(1, lip * 1.4)), color: '#000000', alpha: 0.16 });
+    shapes.push({ k: 'fill', pts: ringBand(gap, piece, 3, 0, Math.min(1, lip)), color: '#000000', alpha: 0.12 });
+    shapes.push({ k: 'fill', pts: ringBand(gap, piece, 1, 0, Math.min(1, lip * 0.6)), color: '#000000', alpha: 0.06 });
+    shapes.push({ k: 'line', pts: gap, color: look.edge, width: Math.max(1, pxPerIn * 0.05), closed: true, alpha: 0.95 });
     pieceShadow(shapes, ring, pxPerIn, float);
     return { outer, shapes };
   }
@@ -49,28 +60,19 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     const outer = ring(mat + MOULDING_IN);
     const inner = ring(mat);
     const look = finishLook(f.finish);
-    // The frame's face, shaded by side, with grain for wood or a shine line for metal.
+    // A plain, flat moulding: one color with only a faint lift on the top edge, grain for wood.
     shapes.push({ k: 'fill', pts: outer, color: look.face });
     if (look.kind === 'wood') {
       const grain = frameGrain(outer, inner, pxPerIn, `${pl.uid}-${f.finish}`);
       for (const l of grain.lines) shapes.push({ k: 'line', pts: l.pts, color: look.dark, width: l.width, alpha: l.opacity * 0.8 });
     }
     const sides = ringSides(outer, inner);
-    const sh = look.kind === 'metal' ? shade(0.3, 0.12, 0.26, 0.14) : look.id === 'black' ? shade(0.12, 0.05, 0.1, 0.06) : shade(0.1, 0.06, 0.14, 0.04);
+    const sh = look.id === 'black' ? shade(0.06, 0.02, 0.05, 0.03) : shade(0.06, 0.03, 0.07, 0.02);
     sides.forEach((pts, i) => shapes.push({ k: 'fill', pts, ...sh[i] }));
-    if (look.kind === 'metal') {
-      for (let i = 0; i < 4; i++) {
-        shapes.push({ k: 'fill', pts: ringBand(outer, inner, i, 0.28, 0.4), color: look.light, alpha: 0.75 });
-        shapes.push({ k: 'fill', pts: ringBand(outer, inner, i, 0.72, 0.86), color: look.dark, alpha: 0.45 });
-      }
-    } else {
-      // A narrow inner lip, like a real moulding's step down to the art.
-      for (let i = 0; i < 4; i++) shapes.push({ k: 'fill', pts: ringBand(outer, inner, i, 0.78, 1), color: look.dark, alpha: look.id === 'black' ? 0.5 : 0.18 });
-    }
     // Mitre joints at the corners.
     const n = outer.length / 2;
-    for (const i of [0, n - 1, n, 2 * n - 1]) shapes.push({ k: 'line', pts: [outer[i], inner[i]], color: look.edge, width: pxPerIn * 0.02, alpha: 0.6 });
-    shapes.push({ k: 'line', pts: outer, color: look.edge, width: pxPerIn * 0.04, closed: true, alpha: 0.9 });
+    for (const i of [0, n - 1, n, 2 * n - 1]) shapes.push({ k: 'line', pts: [outer[i], inner[i]], color: look.edge, width: pxPerIn * 0.015, alpha: 0.35 });
+    shapes.push({ k: 'line', pts: outer, color: look.edge, width: pxPerIn * 0.03, closed: true, alpha: 0.8 });
 
     if (f.mat && f.float) {
       // Floated: the piece is raised off a backing board, so it casts a soft shadow down and to the right.
@@ -80,21 +82,12 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
       shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 3, 0, t * 0.6), color: '#000000', alpha: 0.04 });
       pieceShadow(shapes, ring, pxPerIn, mat);
     } else if (f.mat) {
-      const m = matLook(f.mat).color;
-      const bevel = ring(0.14);
-      shapes.push({ k: 'fill', pts: inner, color: m });
-      // The frame's lip casts a soft shadow onto the mat, mostly from the top.
-      const t = Math.min(0.3 / mat, 0.4);
-      shapes.push({ k: 'fill', pts: ringBand(inner, bevel, 0, 0, t), color: '#000000', alpha: 0.1 });
-      shapes.push({ k: 'fill', pts: ringBand(inner, bevel, 3, 0, t * 0.6), color: '#000000', alpha: 0.05 });
-      shapes.push({ k: 'fill', pts: ringBand(inner, bevel, 1, 0, t * 0.6), color: '#000000', alpha: 0.04 });
-      // The cut bevel: a thin bright edge around the window, darker on the sides facing away from the light.
-      shapes.push({ k: 'fill', pts: bevel, color: '#fffefb' });
-      const piece = ring(0);
-      const bs = ringSides(bevel, piece);
-      shapes.push({ k: 'fill', pts: bs[2], color: '#000000', alpha: 0.05 });
-      shapes.push({ k: 'fill', pts: bs[1], color: '#000000', alpha: 0.03 });
-      shapes.push({ k: 'fill', pts: bs[0], color: '#000000', alpha: 0.08 });
+      // A flat mat with a straight cut, no bevel. The frame casts a light shadow onto it from the top.
+      shapes.push({ k: 'fill', pts: inner, color: matLook(f.mat).color });
+      const t = Math.min(0.25 / mat, 0.35);
+      shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 0, 0, t), color: '#000000', alpha: 0.07 });
+      shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 3, 0, t * 0.6), color: '#000000', alpha: 0.035 });
+      shapes.push({ k: 'line', pts: ring(0), color: '#000000', width: pxPerIn * 0.015, closed: true, alpha: 0.12 });
     } else {
       shapes.push({ k: 'fill', pts: inner, color: '#f4f2ec' });
     }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SHIPPING_NOTE } from './lib/shipping';
 import { EnvisionMark } from './components/KiramikaMark';
+import { Splash } from './components/Splash';
 import type { Calibration, Placed, Product, RoomPhoto } from './lib/types';
 import { Stage } from './components/Stage';
 import { Uploader } from './components/Uploader';
@@ -491,6 +492,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <Splash />
       <header className="top">
         <a
           className="brand env-brand"
