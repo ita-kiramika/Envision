@@ -22,6 +22,10 @@ jobs:
         run: |
           mkdir -p public/brand
           curl -fsSL "https://static.wixstatic.com/media/bbfa42_64b63bde59744a53b78af9cc38e30f54~mv2.png/v1/fit/w_256,h_256,q_90/logo.png" -o public/brand/kiramika-leaf.png || echo "logo fetch failed; the app falls back to the online copy"
+      - name: Fetch the Thames Workshop logo
+        run: |
+          mkdir -p public/partners
+          curl -fsSL "https://images.squarespace-cdn.com/content/v1/641e2be40add9a642b803904/5932853e-e5ca-49c2-a3c3-378bd3227eb0/LOGO+copy.jpg?format=300w" -o public/partners/thames-workshop.jpg || echo "Thames logo fetch failed; the app shows their name instead"
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }

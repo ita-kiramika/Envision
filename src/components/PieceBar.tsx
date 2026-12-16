@@ -16,7 +16,7 @@ interface Props {
   onInRoom?: () => void;
   onRemove?: () => void;
   /** Pieces that offer a floating frame. */
-  onFrame?: (w: Wood | undefined) => void;
+  onFrame?: (w: Wood | undefined, float?: number) => void;
   aspect?: number;
   onClose: () => void;
 }
@@ -81,7 +81,7 @@ export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, r
           </Tool>
         )}
       </div>
-      {p.onFrame && <FrameChooser compact product={p.product} aspect={p.aspect} wood={p.placed.frame} onChange={p.onFrame} />}
+      {p.onFrame && <FrameChooser compact product={p.product} aspect={p.aspect} wood={p.placed.frame} float={p.placed.float} onChange={p.onFrame} />}
     </div>
   );
 });

@@ -1,3 +1,4 @@
+import { canAddAnother } from '../lib/api';
 import { useState } from 'react';
 import type { Placed, Product } from '../lib/types';
 import { sizeLine } from './ProductDetails';
@@ -17,7 +18,7 @@ interface Props {
   onDetails: (productId: string) => void;
   onAngle: (uid: string, deg: number) => void;
   onAutoAngle: (uid: string) => Promise<number | undefined>;
-  onFrame: (uid: string, wood: Wood | undefined) => void;
+  onFrame: (uid: string, wood: Wood | undefined, float?: number) => void;
   aspects?: Record<string, number>;
 }
 
@@ -64,7 +65,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
             </button>
           </div>
           {canFloat(selProduct, aspects[selProduct.id]) && (
-            <FrameChooser product={selProduct} aspect={aspects[selProduct.id]} wood={sel.frame} onChange={(w) => onFrame(sel.uid, w)} />
+            <FrameChooser product={selProduct} aspect={aspects[selProduct.id]} wood={sel.frame} float={sel.float} onChange={(w, f) => onFrame(sel.uid, w, f)} />
           )}
           <label className="field">
             <span>
@@ -144,9 +145,15 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
                   Details
                 </button>
               </div>
-              <button className="btn small" onClick={() => onAdd(p.id)} aria-label={`Add ${p.name} to my photo`}>
-                {count ? 'Add another' : 'Add'}
-              </button>
+              {canAddAnother(p, count) ? (
+                <button className="btn small" onClick={() => onAdd(p.id)} aria-label={count ? `Add another ${p.name} to my photo` : `Add ${p.name} to my photo`}>
+                  {count ? 'Add another' : 'Add'}
+                </button>
+              ) : (
+                <button className="btn small placed" onClick={() => onAdd(p.id)} aria-label={`${p.name} is one of a kind and already in your photo. Select it`} title="One of a kind, so it can go in your photo once">
+                  In your photo
+                </button>
+              )}
             </li>
           );
         })}

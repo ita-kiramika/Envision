@@ -1,12 +1,13 @@
 // Keeps the planner's catalog equal to what's for sale on the store.
 //
 // Runs hourly (pg_cron) and on demand. Four jobs:
-//   1. catalog: read every product from the store (Wix today), update name/artist/price/link/photo
-//      and availability, read sizes from the description. Pieces that sold out, were hidden or
-//      were deleted are marked unavailable, never deleted. Sizes and types Kiramika has
-//      confirmed are never overwritten. A type that's clear from the listing (the name says
-//      "Print" or "Vase", or every other piece by the artist is one type) is set on its own
-//      (kind_status "auto", with the reason in kind_note); the rest wait in admin for Kiramika.
+//   1. catalog: read every product from the store (Wix today), update name/artist/price/link/photo,
+//      availability and whether more than one is available (for "Add another" in the planner),
+//      read sizes from the description. Pieces that sold out, were hidden or were deleted are
+//      marked unavailable, never deleted. Sizes and types Kiramika has confirmed are never
+//      overwritten. A type that's clear from the listing (the name says "Print" or "Vase", or every
+//      other piece by the artist is one type) is set on its own (kind_status "auto",
+//      with the reason in kind_note); the rest wait in admin for Kiramika.
 //   2. cutouts: make the transparent image each piece needs to be placed in a photo.
 //      Wall pieces use the store photo as is; objects go through the photo tool's
 //      background removal (AI_URL) when it is configured.
@@ -78,10 +79,43 @@ async function fetchStoreProducts(): Promise<StoreProduct[]> {
   return out;
 }
 
+/**
+ * Which pieces have more than one available (prints, editions, made to order): any variant with
+ * more than 1 in stock, or one that doesn't track stock. Variants that are only a delivery choice
+ * (pickup or shipping) share the same piece, so they are not added up. Null when Wix can't be read,
+ * so the last known answer stays.
+ */
+async function fetchMultiples(): Promise<Map<string, boolean> | null> {
+  try {
+    const key = Deno.env.get("WIX_API_KEY")!;
+    const out = new Map<string, boolean>();
+    let cursor: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const r = await fetch("https://www.wixapis.com/stores/v3/inventory-items/query", {
+        method: "POST",
+        headers: { Authorization: key, "wix-site-id": WIX_SITE_ID, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: { cursorPaging: cursor ? { limit: 1000, cursor } : { limit: 1000 } } }),
+      });
+      if (!r.ok) return null;
+      const data = await r.json();
+      for (const it of data.inventoryItems ?? []) {
+        const many = !it.trackQuantity || (it.quantity ?? 0) > 1;
+        out.set(it.productId, (out.get(it.productId) ?? false) || many);
+      }
+      cursor = data.pagingMetadata?.cursors?.next;
+      if (!cursor) break;
+    }
+    return out;
+  } catch (_e) {
+    return null;
+  }
+}
+
 type Row = Record<string, unknown>;
 
 async function syncCatalog(db: SupabaseClient) {
   const store = await fetchStoreProducts();
+  const multiples = await fetchMultiples();
   const { data: existing, error } = await db.from("products").select("*").eq("source", "wix");
   if (error) throw error;
   const bySource = new Map((existing ?? []).map((r: Row) => [r.source_id as string, r]));
@@ -123,6 +157,7 @@ async function syncCatalog(db: SupabaseClient) {
       cutout_photo: keepChoice ? old!.cutout_photo : null,
       cutout_boxes: keepChoice ? old!.cutout_boxes : null,
       available: p.available,
+      multiple: multiples ? (multiples.get(p.sourceId) ?? false) : ((old?.multiple as boolean | null) ?? null),
       active: (old?.active as boolean) ?? true,
       kind,
       kind_status: kindStatus,
@@ -150,7 +185,7 @@ async function syncCatalog(db: SupabaseClient) {
   const live = new Set(store.map((p) => p.sourceId));
   const gone = (existing ?? []).filter((r: Row) => !live.has(r.source_id as string) && r.available).map((r: Row) => r.id);
   if (gone.length) await db.from("products").update({ available: false, synced_at: now }).in("id", gone);
-  return { storeProducts: store.length, forSale: store.filter((p) => p.available).length, markedUnavailable: gone.length };
+  return { storeProducts: store.length, forSale: store.filter((p) => p.available).length, markedUnavailable: gone.length, stockRead: multiples != null };
 }
 
 /** Storage keys must be plain ASCII: "formation-n-9-בּית" -> "formation-n-9-k3x9a". */

@@ -1,4 +1,5 @@
 import { canFloat, frameWords } from '../lib/floatFrame';
+import { ThamesCredit } from './FrameChooser';
 import { useEffect } from 'react';
 import type { Product } from '../lib/types';
 import { track } from '../lib/track';
@@ -8,7 +9,7 @@ export const sizeLine = (p: Product) =>
   p.sizeText || [`${p.heightIn}" H`, p.widthIn ? `${p.widthIn}" W` : '', p.depthIn ? `${p.depthIn}" D` : ''].filter(Boolean).join(' x ');
 
 /** Full details for one piece, opened from the list or by tapping a piece on the photo. */
-export function ProductDetails({ product: p, onClose, onAdd }: { product: Product; onClose: () => void; onAdd?: () => void }) {
+export function ProductDetails({ product: p, onClose, onAdd, placedOnce }: { product: Product; onClose: () => void; onAdd?: () => void; placedOnce?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -33,7 +34,8 @@ export function ProductDetails({ product: p, onClose, onAdd }: { product: Produc
           </p>
           {canFloat(p) && (
             <p className="note">
-              <b>Floating frame:</b> you can try this piece in a pine, cherry, maple or walnut floating frame on your photo. {frameWords(p)}. Frames are ordered through a live consult.
+              <b>Floating frame by Thames Workshop:</b> you can try this piece in a pine, cherry, maple or walnut floating frame on your photo, with a 1/8" or 2" float. {frameWords(p)} with a 1/8" float. Frames are ordered through a live consult.{' '}
+              <ThamesCredit lead="About" />
             </p>
           )}
           {p.description && <p className="desc">{p.description}</p>}
@@ -47,6 +49,7 @@ export function ProductDetails({ product: p, onClose, onAdd }: { product: Produc
               </button>
             )}
           </div>
+          {placedOnce && <p className="note small">This piece is one of a kind and it's already in your photo.</p>}
         </div>
       </div>
     </div>

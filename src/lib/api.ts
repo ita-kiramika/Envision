@@ -114,6 +114,7 @@ interface ProductRow {
   description: string | null;
   float_frame?: boolean | null;
   cutout_inset?: number[] | null;
+  multiple?: boolean | null;
 }
 
 /** A usable margin: four fractions, each 0 to 0.4. */
@@ -153,7 +154,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,cutout_inset')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,cutout_inset,multiple')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -174,6 +175,7 @@ export async function fetchProducts(): Promise<Product[]> {
         sizeText: r.dims_text ?? undefined,
         description: r.description ?? undefined,
         floatFrame: r.float_frame === true,
+        multiple: r.multiple ?? undefined,
       }));
     }
   }
@@ -219,4 +221,9 @@ export async function sendConsult(req: ConsultRequest, image: Blob | null): Prom
   if (error) throw new Error(error.message.includes('email') ? 'Please check your email address.' : FAIL);
   // Email Kiramika. Fire and forget: the request is already saved.
   supabase.functions.invoke('notify-consult', { body: { id } }).catch(() => undefined);
+}
+
+/** Whether another copy of this piece can go in the photo: not for one-of-a-kind pieces already placed. */
+export function canAddAnother(p: { multiple?: boolean } | undefined, placedCount: number): boolean {
+  return placedCount === 0 || p?.multiple !== false;
 }

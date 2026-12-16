@@ -16,7 +16,7 @@ import { ppiForPiece, type DepthMap } from './lib/depth';
 import { drawingInBrowser } from './lib/drawing';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
-import { AI_URL, fetchDepth, fetchProducts, fetchScene, removeMarked, innerAspect, trimCutout } from './lib/api';
+import { AI_URL, fetchDepth, fetchProducts, fetchScene, removeMarked, innerAspect, trimCutout, canAddAnother } from './lib/api';
 import { composeRoom, removalMask } from './lib/roomDrawing';
 import { furnitureSurfaces, guessPpi, mainTop, withRiders, type Furniture, type RoomScene } from './lib/roomScene';
 import { arWay, openInRoom } from './lib/ar';
@@ -27,7 +27,7 @@ import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/pl
 import { estimateWallAngle, photoGray } from './lib/perspective';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
-import { placedFramePrice, woodName, type Wood } from './lib/floatFrame';
+import { floatLabel, placedFramePrice, woodName, type Wood } from './lib/floatFrame';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'room' | 'place';
 // Circling and describing a change ('touchup') is optional, so it isn't a numbered step: it opens from a button.
@@ -176,7 +176,7 @@ export default function App() {
     .map((q) => {
       const pr = byId.get(q.productId);
       const price = placedFramePrice(q, pr, aspects[q.productId]);
-      return pr && q.frame && price != null ? { uid: q.uid, productId: pr.id, piece: pr.name, wood: q.frame, price } : null;
+      return pr && q.frame && price != null ? { uid: q.uid, productId: pr.id, piece: pr.name, wood: q.frame, float: q.float, price } : null;
     })
     .filter((x): x is NonNullable<typeof x> => !!x);
   const total = placedProducts.every((p) => parsePrice(p.price) != null)
@@ -185,8 +185,8 @@ export default function App() {
     : null;
   /** What the consult request lists: a framed piece says which frame. */
   const consultPieces = placedProducts.map((p) => {
-    const woods = [...new Set(frames.filter((f) => f.productId === p.id).map((f) => woodName(f.wood).toLowerCase()))];
-    return woods.length ? { ...p, name: `${p.name} (in a ${woods.join(' or ')} floating frame)` } : p;
+    const choices = [...new Set(frames.filter((f) => f.productId === p.id).map((f) => `${woodName(f.wood).toLowerCase()} with a ${floatLabel(f.float)} float`))];
+    return choices.length ? { ...p, name: `${p.name} (in a Thames Workshop floating frame: ${choices.join(' or ')})` } : p;
   });
 
   // The drawing is made from the first photo, so taking things out of the drawing never depends on
@@ -296,6 +296,12 @@ export default function App() {
 
   const addPiece = (productId: string) => {
     if (!room) return;
+    // A one-of-a-kind piece goes in the photo once: asking again just selects it.
+    const already = placed.filter((q) => q.productId === productId);
+    if (!canAddAnother(byId.get(productId), already.length)) {
+      setSelected(already[0].uid);
+      return;
+    }
     const wall = byId.get(productId)?.kind === 'wall';
     const last = [...placed].reverse().find((p) => (byId.get(p.productId)?.kind === 'wall') === wall);
     const spot = spots?.[wall ? 'wall' : 'surface'];
@@ -350,10 +356,10 @@ export default function App() {
 
   const setNudge = (id: string, n: number) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, nudge: n } : p)));
   const setAngle = (id: string, a: number) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, angle: a } : p)));
-  const setFrame = (id: string, wood: Wood | undefined) => {
-    setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, frame: wood } : p)));
+  const setFrame = (id: string, wood: Wood | undefined, float?: number) => {
+    setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, frame: wood, float: float ?? p.float } : p)));
     const q = placed.find((p) => p.uid === id);
-    track('frame_chosen', q?.productId ?? null, { wood: wood ?? 'none' });
+    track('frame_chosen', q?.productId ?? null, { wood: wood ?? 'none', float: float ?? q?.float ?? 0.125 });
   };
   const autoAngleFor = (id: string) => {
     const q = placed.find((p) => p.uid === id);
@@ -708,7 +714,7 @@ export default function App() {
                       ))}
                       {frames.map((f) => (
                         <li key={f.uid} className="frame-line">
-                          <span>{woodName(f.wood)} floating frame for {f.piece}</span>
+                          <span>{woodName(f.wood)} floating frame by Thames Workshop ({floatLabel(f.float)} float) for {f.piece}</span>
                           <span className="price">${f.price}</span>
                         </li>
                       ))}
@@ -796,8 +802,9 @@ export default function App() {
         <ProductDetails
           product={detailProduct}
           onClose={() => setDetails(null)}
+          placedOnce={detailProduct.multiple === false && placed.some((q) => q.productId === detailProduct.id)}
           onAdd={
-            room && step === 'place'
+            room && step === 'place' && canAddAnother(detailProduct, placed.filter((q) => q.productId === detailProduct.id).length)
               ? () => {
                   addPiece(detailProduct.id);
                   setDetails(null);

@@ -26,6 +26,8 @@ export interface Product {
   description?: string;
   /** Can be shown in a Thames Workshop floating frame (canvas or panel pieces; set in admin). */
   floatFrame?: boolean;
+  /** False for one-of-a-kind pieces: only one can be placed. True for prints, editions and made to order. */
+  multiple?: boolean;
 }
 
 /** A measurement the customer drew on their photo: a vertical span of known real height. */
@@ -51,6 +53,8 @@ export interface Placed {
   angle?: number;
   /** Wall pieces that offer it: shown in a floating frame of this wood. */
   frame?: import('./floatFrame').Wood;
+  /** The frame's float in inches: the space between frame and piece. Unset means the default (1/8"). */
+  float?: number;
 }
 
 export interface RoomPhoto {
