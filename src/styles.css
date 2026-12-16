@@ -356,3 +356,8 @@ textarea { resize: vertical; }
 .frame-chooser.compact .note { font-size: 13.5px; }
 .tray small.frame-tag { color: var(--olive); }
 .shop li.frame-line { grid-template-columns: minmax(0, 1fr) auto; font-size: 14.5px; color: var(--mute); }
+.frame-chooser.compact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.frame-chooser.compact .frame-size { flex-basis: 100%; margin: 0; }
+.woods-mini { display: inline-flex; gap: 8px; }
+.wood-dot { width: 30px; height: 30px; border-radius: 50%; border: 2px solid; cursor: pointer; padding: 0; }
+.wood-dot[aria-checked='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }

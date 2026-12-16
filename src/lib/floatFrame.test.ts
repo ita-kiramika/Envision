@@ -19,7 +19,7 @@ describe('floating frames', () => {
 
   it('adds the reveal and frame face to each side', () => {
     expect(framedSize(16, 20)).toEqual({ w: 17.5, h: 21.5 });
-    expect(frameWords(canvas(20, 16))).toBe('Adds 1.5" each way: 20 x 16" becomes 21.5 x 17.5"');
+    expect(frameWords(canvas(20, 16, { aspect: 0.7 }))).toBe('Adds 1.5" each way: 20 x 16" becomes 21.5 x 17.5"');
   });
 
   it('only offers frames on flagged wall pieces that fit', () => {

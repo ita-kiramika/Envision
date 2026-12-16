@@ -56,10 +56,16 @@ export function pieceInches(p: Product, aspect?: number) {
   return { w: r.w, h: r.h };
 }
 
+/** The canvas size the frame is made for: the listed height x width, else the drawn size. */
+export function canvasInches(p: Product, aspect?: number) {
+  if (p.heightIn > 0 && (p.widthIn ?? 0) > 0) return { w: p.widthIn!, h: p.heightIn };
+  return pieceInches(p, aspect);
+}
+
 /** Whether this piece offers a floating frame. */
 export function canFloat(p: Product | undefined, aspect?: number): boolean {
   if (!p || !p.floatFrame || p.kind !== 'wall') return false;
-  const s = pieceInches(p, aspect);
+  const s = canvasInches(p, aspect);
   return frameTier(s.w, s.h) != null;
 }
 
@@ -73,14 +79,14 @@ export const dims = (s: { w: number; h: number }) => `${num(s.h)} x ${num(s.w)}"
 
 /** "Adds 1.5" each way: 20 x 16" becomes 21.5 x 17.5"" */
 export function frameWords(p: Product, aspect?: number) {
-  const s = pieceInches(p, aspect);
+  const s = canvasInches(p, aspect);
   return `Adds ${num(ADD_IN)}" each way: ${dims(s)} becomes ${dims(framedSize(s.w, s.h))}`;
 }
 
 /** Price of the frame on a placed piece, if it has one. */
 export function placedFramePrice(pl: Placed, p: Product | undefined, aspect?: number): number | null {
   if (!pl.frame || !p || !canFloat(p, aspect)) return null;
-  const s = pieceInches(p, aspect);
+  const s = canvasInches(p, aspect);
   return framePrice(s.w, s.h, pl.frame);
 }
 
