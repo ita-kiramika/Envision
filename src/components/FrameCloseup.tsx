@@ -1,7 +1,8 @@
+import { FrameShapes } from './FrameShapes';
 import { useEffect } from 'react';
 import type { Placed, Product } from '../lib/types';
 import { frameDrawing, outlineBox } from '../lib/frameDraw';
-import { canFloat, pointsAttr, type Wood } from '../lib/floatFrame';
+import { canFloat, type Wood } from '../lib/floatFrame';
 import { canFrame, type Framing } from '../lib/pictureFrame';
 import { wallShadow, SHADOW_COLOR } from '../lib/shadow';
 import { FrameChooser } from './FrameChooser';
@@ -56,15 +57,7 @@ export function FrameCloseup({ placed, product, aspect = 0.6, onFrame, onFraming
             </defs>
             <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#fc-wall)" />
             <rect x={ws.x} y={ws.y} width={ws.w} height={ws.h} fill={SHADOW_COLOR} opacity={ws.opacity} filter="url(#fc-blur)" />
-            {frame?.shapes.map((sh, i) =>
-              sh.k === 'fill' ? (
-                <polygon key={i} points={pointsAttr(sh.pts)} fill={sh.color} fillOpacity={sh.alpha} />
-              ) : sh.closed ? (
-                <polygon key={i} points={pointsAttr(sh.pts)} fill="none" stroke={sh.color} strokeWidth={sh.width} strokeOpacity={sh.alpha} strokeLinejoin="miter" />
-              ) : (
-                <polyline key={i} points={pointsAttr(sh.pts)} fill="none" stroke={sh.color} strokeWidth={sh.width} strokeOpacity={sh.alpha} strokeLinecap="round" strokeLinejoin="round" />
-              ),
-            )}
+            {frame && <FrameShapes shapes={frame.shapes} id="fc" />}
             <image href={product.cutout} x={-w / 2} y={-h / 2} width={w} height={h} />
           </svg>
         </div>

@@ -1,9 +1,10 @@
+import { FrameShapes } from './FrameShapes';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
 import { ppiForPiece, type DepthMap } from '../lib/depth';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
-import { canFloat, pointsAttr, type Wood } from '../lib/floatFrame';
+import { canFloat, type Wood } from '../lib/floatFrame';
 import { frameDrawing, outlineBox } from '../lib/frameDraw';
 import { canFrame, type Framing } from '../lib/pictureFrame';
 import { columnsBox, stripTransform, wallColumns } from '../lib/perspective';
@@ -438,15 +439,7 @@ export function Stage(p: Props) {
                 <rect className="halo" x={box.x - 6} y={box.y - 6} width={box.w + 12} height={box.h + 12} rx={8} />
                 {frame && (
                   <g className="float-frame" aria-hidden="true">
-                    {frame.shapes.map((sh, i) =>
-                      sh.k === 'fill' ? (
-                        <polygon key={i} points={pointsAttr(sh.pts)} fill={sh.color} fillOpacity={sh.alpha} />
-                      ) : sh.closed ? (
-                        <polygon key={i} points={pointsAttr(sh.pts)} fill="none" stroke={sh.color} strokeWidth={sh.width} strokeOpacity={sh.alpha} strokeLinejoin="miter" />
-                      ) : (
-                        <polyline key={i} points={pointsAttr(sh.pts)} fill="none" stroke={sh.color} strokeWidth={sh.width} strokeOpacity={sh.alpha} strokeLinecap="round" strokeLinejoin="round" />
-                      ),
-                    )}
+                    <FrameShapes shapes={frame.shapes} id={`fs-${pl.uid}`} />
                   </g>
                 )}
                 {cols ? (

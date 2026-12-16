@@ -7,9 +7,11 @@ import { canFrame, finishLook, matLook, MOULDING_IN } from './pictureFrame';
  * What to draw around a placed wall piece: a Thames floating frame, or a picture frame and mat.
  * Both the on-screen photo (SVG) and the saved picture (canvas) draw from this one list, so they match.
  */
+/** blur softens a shape's edges (px, like a Gaussian blur's radius); clip keeps it inside an outline. */
+type Soft = { blur?: number; clip?: Pt[] };
 export type Shape =
-  | { k: 'fill'; pts: Pt[]; color: string; alpha?: number }
-  | { k: 'line'; pts: Pt[]; color: string; width: number; alpha?: number; closed?: boolean };
+  | ({ k: 'fill'; pts: Pt[]; color: string; alpha?: number } & Soft)
+  | ({ k: 'line'; pts: Pt[]; color: string; width: number; alpha?: number; closed?: boolean } & Soft);
 
 export interface FrameDrawing { outer: Pt[]; shapes: Shape[] }
 
@@ -44,13 +46,8 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     for (const l of backingGrain(gap, pxPerIn, `${pl.uid}-${pl.frame}`)) shapes.push({ k: 'line', pts: l.pts, color: look.grain, width: l.width, alpha: Math.min(1, l.opacity) });
     // The frame's inner wall throws a shadow onto the panel, mostly from the top and left,
     // and a crisp dark line marks where the frame ends and the panel begins.
-    const piece = ring(0);
-    const lip = Math.min(0.35, 0.18 / Math.max(float, 0.125));
-    shapes.push({ k: 'fill', pts: ringBand(gap, piece, 0, 0, Math.min(1, lip * 1.4)), color: '#000000', alpha: 0.16 });
-    shapes.push({ k: 'fill', pts: ringBand(gap, piece, 3, 0, Math.min(1, lip)), color: '#000000', alpha: 0.12 });
-    shapes.push({ k: 'fill', pts: ringBand(gap, piece, 1, 0, Math.min(1, lip * 0.6)), color: '#000000', alpha: 0.06 });
+    softFloatShadows(shapes, ring, gap, pxPerIn, float);
     shapes.push({ k: 'line', pts: gap, color: look.edge, width: Math.max(1, pxPerIn * 0.05), closed: true, alpha: 0.95 });
-    pieceShadow(shapes, ring, pxPerIn, float);
     return { outer, shapes };
   }
 
@@ -77,10 +74,7 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     if (f.mat && f.float) {
       // Floated: the piece is raised off a backing board, so it casts a soft shadow down and to the right.
       shapes.push({ k: 'fill', pts: inner, color: matLook(f.mat).color });
-      const t = Math.min(0.3 / mat, 0.4);
-      shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 0, 0, t), color: '#000000', alpha: 0.09 });
-      shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 3, 0, t * 0.6), color: '#000000', alpha: 0.04 });
-      pieceShadow(shapes, ring, pxPerIn, mat);
+      softFloatShadows(shapes, ring, inner, pxPerIn, mat);
     } else if (f.mat) {
       // A flat mat with a straight cut, no bevel. The frame casts a light shadow onto it from the top.
       shapes.push({ k: 'fill', pts: inner, color: matLook(f.mat).color });
@@ -97,18 +91,22 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
 }
 
 /**
- * A soft shadow under a piece that sits raised inside its frame, falling down and a little right.
- * room is the space around the piece in inches, so the shadow never spills onto the frame.
+ * Shadows for a piece floated inside a frame (Thames or picture frame), drawn soft like real light.
+ * The frame's lip shades the top and left of the backing, and the raised piece casts
+ * a tight dark shadow at its edge plus a wider, lighter one down and to the right.
+ * Everything is blurred and kept inside the frame opening.
  */
-function pieceShadow(shapes: Shape[], ring: (inches: number) => Pt[], pxPerIn: number, room: number) {
-  // At least a pixel or two, so a narrow 1/8" float still shows depth on a small photo.
-  const dx = Math.min(pxPerIn * 0.06, Math.max(0.8, pxPerIn * room * 0.4));
-  const dy = Math.min(pxPerIn * 0.12, Math.max(1.5, pxPerIn * room * 0.8));
-  const blur = Math.max(room * 0.6, 1.5 / pxPerIn);
-  const shift = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x + dx, y + dy]);
-  for (const [grow, alpha] of [[0.3, 0.05], [0.18, 0.07], [0.08, 0.1], [0, 0.14]] as const) {
-    shapes.push({ k: 'fill', pts: shift(ring(Math.min(grow, blur))), color: '#000000', alpha });
-  }
+function softFloatShadows(shapes: Shape[], ring: (inches: number) => Pt[], inner: Pt[], pxPerIn: number, room: number) {
+  const px = (inches: number, min: number) => Math.max(min, inches * pxPerIn);
+  const shift = (pts: Pt[], dx: number, dy: number): Pt[] => pts.map(([x, y]) => [x + dx, y + dy]);
+  // The frame's lip: a stroke along the opening, nudged down and right, so only its top and left show.
+  const lip = px(Math.min(0.12, room * 0.2), 0.8);
+  shapes.push({ k: 'line', pts: shift(inner, lip, lip), color: '#000000', width: lip * 2, closed: true, alpha: 0.1, blur: px(0.1, 1), clip: inner });
+  // The piece's shadow on the backing.
+  const piece = ring(0);
+  const far = Math.min(0.28, room * 0.35);
+  shapes.push({ k: 'fill', pts: shift(piece, px(far * 0.45, 0.6), px(far, 1.2)), color: '#000000', alpha: 0.16, blur: px(far * 0.7 + 0.05, 1.2), clip: inner });
+  shapes.push({ k: 'fill', pts: shift(piece, px(0.02, 0.3), px(0.05, 0.6)), color: '#000000', alpha: 0.22, blur: px(0.04, 0.6), clip: inner });
 }
 
 /** The bounding box of a frame outline. */
@@ -121,11 +119,23 @@ export function outlineBox(pts: Pt[]) {
 }
 
 /** Draw the shapes on a canvas (used for the saved picture). */
-export function paintShapes(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
+export function paintShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], scale = 1) {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const s of shapes) {
+    const soft = s.blur || s.clip;
+    if (soft) {
+      ctx.save();
+      if (s.clip) {
+        ctx.beginPath();
+        s.clip.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+        ctx.clip();
+      }
+      // A canvas blur is measured in canvas pixels, which ignore the current scale.
+      if (s.blur && 'filter' in ctx) ctx.filter = `blur(${(s.blur * scale).toFixed(2)}px)`;
+    }
     ctx.beginPath();
     s.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.globalAlpha = s.alpha ?? 1;
@@ -140,6 +150,7 @@ export function paintShapes(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
       ctx.lineWidth = s.width;
       ctx.stroke();
     }
+    if (soft) ctx.restore();
   }
   ctx.restore();
 }

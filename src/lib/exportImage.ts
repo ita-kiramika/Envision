@@ -51,7 +51,7 @@ export async function renderArrangement(
     if (frame) {
       const b = outlineBox(frame.outer);
       drawWallShadow(ctx, b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
-      paintShapes(ctx, frame.shapes);
+      paintShapes(ctx, frame.shapes, k);
     }
     if (prod.kind === 'wall' && p.angle) {
       const cols = wallColumns(room, p.x, p.y, w, h, p.angle);
