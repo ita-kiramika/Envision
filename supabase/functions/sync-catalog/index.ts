@@ -32,6 +32,10 @@ interface StoreProduct {
   imageUrl: string | null;
   gallery: string[];
   available: boolean;
+  /** Shop categories under All Products (Ceramics, Made to Order, NYC Pickup...). Null when they can't be read. */
+  categories: string[] | null;
+  priceNum: number | null;
+  listedAt: string | null;
   description: string;
 }
 
@@ -42,10 +46,11 @@ async function fetchStoreProducts(): Promise<StoreProduct[]> {
   const key = Deno.env.get("WIX_API_KEY");
   if (!key) throw new Error("WIX_API_KEY is not set");
   const out: StoreProduct[] = [];
+  const cats = await fetchShopCategories(key);
   let cursor: string | undefined;
   for (let page = 0; page < 30; page++) {
     const body = {
-      fields: ["URL", "CURRENCY", "PLAIN_DESCRIPTION", "BREADCRUMBS_INFO", "MEDIA_ITEMS_INFO"],
+      fields: ["URL", "CURRENCY", "PLAIN_DESCRIPTION", "BREADCRUMBS_INFO", "MEDIA_ITEMS_INFO", "ALL_CATEGORIES_INFO"],
       query: cursor ? { cursorPaging: { limit: 100, cursor } } : { cursorPaging: { limit: 100 } },
     };
     const r = await fetch("https://www.wixapis.com/stores/v3/products/query", {
@@ -70,6 +75,11 @@ async function fetchStoreProducts(): Promise<StoreProduct[]> {
           .map((m: { image?: { url?: string } }) => m.image?.url)
           .filter((u: string | undefined): u is string => !!u),
         available: p.visible === true && p.inventory?.availabilityStatus !== "OUT_OF_STOCK",
+        categories: cats
+          ? [...new Set((p.allCategoriesInfo?.categories ?? []).map((c: { id: string }) => cats.get(c.id)).filter((n: string | undefined): n is string => !!n))]
+          : null,
+        priceNum: Number.isFinite(Number(p.actualPriceRange?.minValue?.amount)) && p.actualPriceRange?.minValue?.amount != null ? Number(p.actualPriceRange.minValue.amount) : null,
+        listedAt: p.createdDate ?? null,
         description: (p.plainDescription ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim(),
       });
     }
@@ -77,6 +87,30 @@ async function fetchStoreProducts(): Promise<StoreProduct[]> {
     if (!data.pagingMetadata?.hasNext || !cursor) break;
   }
   return out;
+}
+
+/**
+ * The shop's filter categories: the ones directly under All Products (Ceramics, Wall Art, Made to Order,
+ * NYC Pickup...), by id. "Filter by Artist" is left out, since the artist is already known. Null when
+ * Wix can't be read, so the last known categories stay.
+ */
+async function fetchShopCategories(key: string): Promise<Map<string, string> | null> {
+  try {
+    const r = await fetch("https://www.wixapis.com/categories/v1/categories/query", {
+      method: "POST",
+      headers: { Authorization: key, "wix-site-id": WIX_SITE_ID, "Content-Type": "application/json" },
+      body: JSON.stringify({ query: { cursorPaging: { limit: 100 } }, treeReference: { appNamespace: "@wix/stores" } }),
+    });
+    if (!r.ok) return null;
+    const all = ((await r.json()).categories ?? []) as { id: string; name: string; visible?: boolean; slug?: string; parentCategory?: { id?: string } }[];
+    const root = all.find((c) => c.slug === "all-products")?.id;
+    if (!root) return null;
+    const out = new Map<string, string>();
+    for (const c of all) if (c.parentCategory?.id === root && c.visible !== false && c.slug !== "filter-by-artist") out.set(c.id, c.name.trim());
+    return out;
+  } catch (_e) {
+    return null;
+  }
 }
 
 /**
@@ -151,6 +185,9 @@ async function syncCatalog(db: SupabaseClient) {
       name: cleanName(p.name, p.artist),
       artist: p.artist ?? "",
       price: p.price,
+      price_num: p.priceNum,
+      listed_at: p.listedAt,
+      categories: p.categories ?? ((old?.categories as string[] | null) ?? null),
       product_url: p.url,
       image_url: p.imageUrl,
       gallery: p.gallery,
@@ -185,7 +222,7 @@ async function syncCatalog(db: SupabaseClient) {
   const live = new Set(store.map((p) => p.sourceId));
   const gone = (existing ?? []).filter((r: Row) => !live.has(r.source_id as string) && r.available).map((r: Row) => r.id);
   if (gone.length) await db.from("products").update({ available: false, synced_at: now }).in("id", gone);
-  return { storeProducts: store.length, forSale: store.filter((p) => p.available).length, markedUnavailable: gone.length, stockRead: multiples != null };
+  return { storeProducts: store.length, forSale: store.filter((p) => p.available).length, markedUnavailable: gone.length, stockRead: multiples != null, categoriesRead: store.some((p) => p.categories != null) };
 }
 
 /** Storage keys must be plain ASCII: "formation-n-9-בּית" -> "formation-n-9-k3x9a". */

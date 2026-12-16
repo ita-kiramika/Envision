@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { EnvisionMark } from '../components/KiramikaMark';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { FloatFrames } from './FloatFrames';
+import { FilterSettings } from './FilterSettings';
 import { SizeReview } from './SizeReview';
 import { FixPicture, type FixRow } from './FixPicture';
 import { PieceTypes } from './PieceTypes';
@@ -389,7 +390,7 @@ export function Admin() {
   const [days, setDays] = useState(30);
   const [stats, setStats] = useState<Stats | null>(null);
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState<'usage' | 'consults' | 'pieces' | 'sizes' | 'frames'>('usage');
+  const [tab, setTab] = useState<'usage' | 'consults' | 'pieces' | 'sizes' | 'frames' | 'filters'>('usage');
   const zoom = useLightbox();
   const [typeWaiting, setTypeWaiting] = useState(0);
 
@@ -474,6 +475,9 @@ export function Admin() {
               <button aria-pressed={tab === 'frames'} onClick={() => setTab('frames')}>
                 Frames
               </button>
+              <button aria-pressed={tab === 'filters'} onClick={() => setTab('filters')}>
+                Filters
+              </button>
             </div>
             <div className="seg3 range" role="group" aria-label="Date range">
               {RANGES.map((r) => (
@@ -556,6 +560,8 @@ export function Admin() {
             </>
           ) : tab === 'frames' ? (
             <FloatFrames db={db} />
+          ) : tab === 'filters' ? (
+            <FilterSettings db={db} />
           ) : stats.consults.length ? (
             <ul className="consults">
               {stats.consults.map((c) => (

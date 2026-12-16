@@ -116,6 +116,9 @@ interface ProductRow {
   frame_kind?: 'float' | 'frame' | null;
   cutout_inset?: number[] | null;
   multiple?: boolean | null;
+  categories?: string[] | null;
+  price_num?: number | string | null;
+  listed_at?: string | null;
 }
 
 /** A usable margin: four fractions, each 0 to 0.4. */
@@ -150,12 +153,25 @@ export async function trimCutout(src: string, inset: [number, number, number, nu
   }
 }
 
+/** "$1,250.00" -> 1250. Undefined when there's no number. */
+export function priceNumber(price: string | null | undefined): number | undefined {
+  const m = (price ?? '').replace(/,/g, '').match(/\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : undefined;
+}
+
+/** Filters Kiramika can hide from the planner in admin. Empty when the setting can't be read. */
+export async function fetchHiddenFilters(): Promise<string[]> {
+  if (!supabase) return [];
+  const { data } = await supabase.from('settings').select('value').eq('key', 'hidden_filters').maybeSingle();
+  return Array.isArray(data?.value) ? (data!.value as unknown[]).filter((v): v is string => typeof v === 'string') : [];
+}
+
 /** Catalog from Supabase, falling back to the bundled list. */
 export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,frame_kind,cutout_inset,multiple')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,frame_kind,cutout_inset,multiple,categories,price_num,listed_at')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -178,6 +194,9 @@ export async function fetchProducts(): Promise<Product[]> {
         floatFrame: (r.frame_kind ?? (r.float_frame ? 'float' : null)) === 'float',
         frameKind: r.frame_kind ?? (r.float_frame ? 'float' : undefined),
         multiple: r.multiple ?? undefined,
+        categories: r.categories ?? undefined,
+        priceNum: r.price_num != null && Number.isFinite(Number(r.price_num)) ? Number(r.price_num) : priceNumber(r.price),
+        listedAt: r.listed_at ?? undefined,
       }));
     }
   }

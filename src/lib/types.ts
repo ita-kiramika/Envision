@@ -30,6 +30,12 @@ export interface Product {
   frameKind?: 'float' | 'frame';
   /** False for one-of-a-kind pieces: only one can be placed. True for prints, editions and made to order. */
   multiple?: boolean;
+  /** Shop categories under All Products: Ceramics, Wall Art, Made to Order, NYC Pickup... */
+  categories?: string[];
+  /** Lowest price as a number, for sorting and the price filter. */
+  priceNum?: number;
+  /** When the piece was listed on the store, for sorting by newest. */
+  listedAt?: string;
 }
 
 /** A measurement the customer drew on their photo: a vertical span of known real height. */

@@ -20,7 +20,7 @@ import { ppiForPiece, type DepthMap } from './lib/depth';
 import { drawingInBrowser } from './lib/drawing';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
-import { AI_URL, fetchDepth, fetchProducts, fetchScene, removeMarked, innerAspect, trimCutout, canAddAnother } from './lib/api';
+import { AI_URL, fetchDepth, fetchHiddenFilters, fetchProducts, fetchScene, removeMarked, innerAspect, trimCutout, canAddAnother } from './lib/api';
 import { composeRoom, removalMask } from './lib/roomDrawing';
 import { furnitureSurfaces, guessPpi, mainTop, withRiders, type Furniture, type RoomScene } from './lib/roomScene';
 import { arWay, openInRoom } from './lib/ar';
@@ -71,6 +71,7 @@ function parsePrice(s?: string) {
 
 export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [hiddenFilters, setHiddenFilters] = useState<string[]>([]);
   const [aspects, setAspects] = useState<Record<string, number>>({});
   const [step, setStep] = useState<Step>('photo');
   const [introKey, setIntroKey] = useState(0);
@@ -115,6 +116,7 @@ export default function App() {
 
   useEffect(() => {
     trackVisit();
+    fetchHiddenFilters().then(setHiddenFilters, () => {});
     fetchProducts()
       .then(async (list) => {
         const wanted = initialProductIds();
@@ -736,6 +738,7 @@ export default function App() {
                   onFrame={setFrame}
                   onFraming={setFraming}
                   onCloseup={openCloseup}
+                  hiddenFilters={hiddenFilters}
                   onDetails={(id) => {
                     setDetails(id);
                     track('details_opened', id, { from: 'list' });

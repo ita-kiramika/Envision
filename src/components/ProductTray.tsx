@@ -9,6 +9,8 @@ import { canFloat, type Wood } from '../lib/floatFrame';
 import { FrameChooser } from './FrameChooser';
 import { FramingChooser } from './FramingChooser';
 import { canFrame, type Framing } from '../lib/pictureFrame';
+import { PieceFilters } from './PieceFilters';
+import { activeCount, applyFilters, NO_FILTERS, sortPieces, type Filters, type SortKey } from '../lib/pieceFilters';
 
 interface Props {
   products: Product[];
@@ -24,20 +26,28 @@ interface Props {
   onFraming: (uid: string, f: Framing | undefined) => void;
   aspects?: Record<string, number>;
   onCloseup?: (uid: string) => void;
+  /** Filters Kiramika hid in admin. */
+  hiddenFilters?: string[];
 }
 
-export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, onFraming, onCloseup, aspects = {} }: Props) {
+export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, onFraming, onCloseup, aspects = {}, hiddenFilters = [] }: Props) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const [angleNote, setAngleNote] = useState('');
   const [framedOnly, setFramedOnly] = useState(false);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [sort, setSort] = useState<SortKey>('featured');
   const sel = placed.find((p) => p.uid === selected);
   const selProduct = sel && products.find((p) => p.id === sel.productId);
   const needle = q.trim().toLowerCase();
-  const shown = products
-    .filter((p) => kind === 'all' || (p.kind ?? 'object') === kind)
-    .filter((p) => !framedOnly || kind === 'object' || canFloat(p, aspects[p.id]) || canFrame(p))
-    .filter((p) => !needle || `${p.name} ${p.artist}`.toLowerCase().includes(needle));
+  const ofKind = products.filter((p) => kind === 'all' || (p.kind ?? 'object') === kind);
+  const shown = sortPieces(
+    applyFilters(ofKind, filters, hiddenFilters)
+      .filter((p) => !framedOnly || kind === 'object' || canFloat(p, aspects[p.id]) || canFrame(p))
+      .filter((p) => !needle || `${p.name} ${p.artist}`.toLowerCase().includes(needle)),
+    sort,
+  );
+  const narrowed = shown.length < ofKind.length && (activeCount(filters, hiddenFilters) > 0 || framedOnly || !!needle);
   const framable = products.filter((p) => canFloat(p, aspects[p.id]) || canFrame(p)).length;
   const hasWall = products.some((p) => p.kind === 'wall');
 
@@ -130,7 +140,28 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
           {framedOnly ? `Showing pieces you can frame (${framable}). Show all` : `Show pieces you can frame (${framable})`}
         </button>
       )}
-      {products.length === 0 ? <p className="note">Loading pieces…</p> : shown.length === 0 && <p className="note">No pieces match.</p>}
+      {products.length > 4 && (
+        <PieceFilters products={ofKind} filters={filters} onFilters={setFilters} sort={sort} onSort={setSort} hidden={hiddenFilters} />
+      )}
+      {narrowed && shown.length > 0 && (
+        <p className="note small" aria-live="polite">
+          Showing {shown.length} of {ofKind.length} pieces.
+        </p>
+      )}
+      {products.length === 0 ? (
+        <p className="note">Loading pieces…</p>
+      ) : (
+        shown.length === 0 && (
+          <p className="note">
+            No pieces match.{' '}
+            {activeCount(filters, hiddenFilters) > 0 && (
+              <button className="link tight" onClick={() => setFilters(NO_FILTERS)}>
+                Clear filters
+              </button>
+            )}
+          </p>
+        )
+      )}
       <ul className="tray scroll-list">
         {shown.map((p) => {
           const count = placed.filter((x) => x.productId === p.id).length;

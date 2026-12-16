@@ -95,3 +95,11 @@
 .lb-hint { margin: 0; color: #f3ede4; font-size: 13px; text-align: center; }
 @media (max-width: 640px) { .admin .tabs { grid-template-columns: repeat(2, 1fr); } .lb-bar .seg3 { min-width: 0; width: 100%; } }
 .frame-pick select { min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 14.5px; max-width: 13em; }
+
+/* Filters tab: show or hide each of the planner's filters. */
+.filter-switches { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; max-width: 640px; }
+.switch-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e6dccb; border-radius: 10px; background: #fffdf8; cursor: pointer; }
+.switch-row input { width: 20px; height: 20px; accent-color: #556b2f; flex: none; }
+.switch-row span { display: grid; gap: 2px; flex: 1; }
+.switch-row small { color: #6b5b45; }
+.switch-row em { font-style: normal; font-size: 13px; color: #6b5b45; }

@@ -499,3 +499,23 @@ html.stage-full-on .dock { display: none; }
   .modal-card.closeup { grid-template-columns: 1fr; padding: 16px; gap: 14px; }
   .closeup-view svg { max-height: 56vh; }
 }
+
+/* Filter and Sort menus for the list of pieces, with the shop page's choices. */
+.piece-tools { margin: 0 0 10px; }
+.piece-tools-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.filter-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.filter-btn.on { border-color: var(--ink); }
+.filter-btn .caret { font-size: 11px; color: var(--mute); }
+.sort-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; color: var(--mute); }
+.sort-pick select { min-height: 40px; padding: 6px 30px 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; }
+.filter-panel { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--tint); display: grid; gap: 12px; }
+.filter-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.filter-group legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 14.5px; color: var(--ink); }
+.filter-choices { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.filter-group.long .filter-choices { max-height: 180px; overflow-y: auto; padding-right: 4px; }
+.filter-choices .check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-size: 15px; cursor: pointer; }
+.filter-choices .check input { width: 18px; height: 18px; accent-color: var(--olive); margin: 0; }
+.filter-choices .check small { color: var(--mute); font-size: 12.5px; }
+.price-range { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--mute); font-size: 14.5px; }
+.price-range label { display: inline-flex; align-items: center; gap: 6px; }
+.price-range input { width: 96px; min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font: inherit; font-size: 15px; color: var(--ink); }
