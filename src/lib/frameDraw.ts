@@ -71,7 +71,19 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     for (const i of [0, n - 1, n, 2 * n - 1]) shapes.push({ k: 'line', pts: [outer[i], inner[i]], color: look.edge, width: pxPerIn * 0.02, alpha: 0.6 });
     shapes.push({ k: 'line', pts: outer, color: look.edge, width: pxPerIn * 0.04, closed: true, alpha: 0.9 });
 
-    if (f.mat) {
+    if (f.mat && f.float) {
+      // Floated: the piece is raised off a backing board, so it casts a soft shadow down and to the right.
+      shapes.push({ k: 'fill', pts: inner, color: matLook(f.mat).color });
+      const t = Math.min(0.3 / mat, 0.4);
+      shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 0, 0, t), color: '#000000', alpha: 0.09 });
+      shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 3, 0, t * 0.6), color: '#000000', alpha: 0.04 });
+      const dx = pxPerIn * 0.08;
+      const dy = pxPerIn * 0.16;
+      const shift = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x + dx, y + dy]);
+      for (const [grow, alpha] of [[0.3, 0.035], [0.18, 0.05], [0.08, 0.07], [0, 0.09]] as const) {
+        shapes.push({ k: 'fill', pts: shift(ring(Math.min(grow, mat * 0.6))), color: '#000000', alpha });
+      }
+    } else if (f.mat) {
       const m = matLook(f.mat).color;
       const bevel = ring(0.14);
       shapes.push({ k: 'fill', pts: inner, color: m });

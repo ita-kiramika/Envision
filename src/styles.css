@@ -404,3 +404,6 @@ textarea { resize: vertical; }
 .mat-width input[type='range'] { flex: 1 1 120px; min-width: 0; max-width: 200px; accent-color: #556b2f; min-height: 30px; }
 .mat-width output { min-width: 3.2em; font-variant-numeric: tabular-nums; }
 .shop .framing-lines { border-top: 1px solid var(--line); }
+.frame-chooser .seg { display: inline-flex; gap: 4px; }
+.frame-chooser .seg button { min-height: 30px; padding: 2px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; }
+.frame-chooser .seg button[aria-checked='true'] { background: var(--tint); border-color: #8a9a62; font-weight: 600; }

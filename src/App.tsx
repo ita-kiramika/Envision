@@ -379,7 +379,7 @@ export default function App() {
   const setFraming = (id: string, f: Framing | undefined) => {
     setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, framing: f } : p)));
     const q = placed.find((p) => p.uid === id);
-    track('frame_chosen', q?.productId ?? null, f ? { type: 'picture frame', finish: f.finish, mat: f.mat ?? 'none', matIn: f.mat ? f.matIn : 0 } : { type: 'picture frame', finish: 'none' });
+    track('frame_chosen', q?.productId ?? null, f ? { type: 'picture frame', finish: f.finish, mat: f.mat ?? 'none', float: !!f.float, matIn: f.mat ? f.matIn : 0 } : { type: 'picture frame', finish: 'none' });
   };
   const autoAngleFor = (id: string) => {
     const q = placed.find((p) => p.uid === id);

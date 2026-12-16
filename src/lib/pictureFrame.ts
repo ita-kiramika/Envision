@@ -30,8 +30,15 @@ export const MOULDING_IN = 0.875;
 export const MAT_MIN = 1;
 export const MAT_MAX = 4;
 export const MAT_STEP = 0.5;
+/** A floated piece can sit closer to the frame than a mat allows. */
+export const FLOAT_MIN = 0.5;
 
-export interface Framing { finish: Finish; mat: MatId | null; matIn: number }
+/**
+ * mat is the board shade (null means no mat and no float). With float on, there is no mat: the piece
+ * sits on a backing board of that shade, raised off it, so it casts a soft shadow, and matIn is the
+ * space between the frame's inner edge and the piece.
+ */
+export interface Framing { finish: Finish; mat: MatId | null; matIn: number; float?: boolean }
 export const DEFAULT_FRAMING: Framing = { finish: 'black', mat: 'soft', matIn: 2 };
 
 export const finishLook = (id: Finish) => FINISHES.find((f) => f.id === id) ?? FINISHES[0];
@@ -50,7 +57,9 @@ export function framingLabel(f: Framing) {
   const fin = finishLook(f.finish).name;
   const frame = f.finish === 'natural' ? 'natural wood frame' : `${fin.toLowerCase()} frame`;
   const head = frame[0].toUpperCase() + frame.slice(1);
-  return f.mat ? `${head} with a ${num(f.matIn)}" ${matLook(f.mat).name.toLowerCase()} mat` : `${head}, no mat`;
+  if (!f.mat) return `${head}, no mat`;
+  const shade = matLook(f.mat).name.toLowerCase();
+  return f.float ? `${head}, piece floated ${num(f.matIn)}" from the frame on ${shade}` : `${head} with a ${num(f.matIn)}" ${shade} mat`;
 }
 
 /** "Adds about 5 3/4" each way: 16 x 12" becomes about 21 3/4 x 17 3/4"" */

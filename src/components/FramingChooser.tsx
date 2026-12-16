@@ -1,6 +1,6 @@
 import type { Product } from '../lib/types';
 import { num } from '../lib/floatFrame';
-import { DEFAULT_FRAMING, FINISHES, MATS, MAT_MAX, MAT_MIN, MAT_STEP, framingLabel, framingWords, type Framing } from '../lib/pictureFrame';
+import { DEFAULT_FRAMING, FINISHES, FLOAT_MIN, MATS, MAT_MAX, MAT_MIN, MAT_STEP, framingLabel, framingWords, type Framing } from '../lib/pictureFrame';
 
 interface Props {
   product: Product;
@@ -51,46 +51,62 @@ export function FramingChooser({ product, aspect, framing, onChange, compact }: 
             </span>
           </div>
           <div className="framing-row">
-            <span className="framing-label">Mat</span>
-            <span className="woods-mini" role="radiogroup" aria-label="Mat">
-              <button role="radio" aria-checked={!f.mat} className="mat-none" onClick={() => set({ mat: null })}>
+            <span className="framing-label">Inside</span>
+            <span className="seg" role="radiogroup" aria-label="Inside the frame">
+              <button role="radio" aria-checked={!!f.mat && !f.float} onClick={() => set({ mat: f.mat ?? 'soft', float: false, matIn: Math.max(f.matIn, MAT_MIN) })}>
+                Mat
+              </button>
+              <button role="radio" aria-checked={!!f.mat && !!f.float} onClick={() => set({ mat: f.mat ?? 'soft', float: true })}>
+                Float
+              </button>
+              <button role="radio" aria-checked={!f.mat} onClick={() => set({ mat: null, float: false })}>
                 None
               </button>
-              {MATS.map((m) => (
-                <button
-                  key={m.id}
-                  role="radio"
-                  aria-checked={f.mat === m.id}
-                  aria-label={m.name}
-                  title={m.name}
-                  className="wood-dot mat-dot"
-                  style={{ background: m.color }}
-                  onClick={() => set({ mat: m.id })}
-                />
-              ))}
             </span>
           </div>
           {f.mat && (
+            <div className="framing-row">
+              <span className="framing-label">{f.float ? 'Backing' : 'Mat'}</span>
+              <span className="woods-mini" role="radiogroup" aria-label={f.float ? 'Backing board' : 'Mat'}>
+                {MATS.map((m) => (
+                  <button
+                    key={m.id}
+                    role="radio"
+                    aria-checked={f.mat === m.id}
+                    aria-label={m.name}
+                    title={m.name}
+                    className="wood-dot mat-dot"
+                    style={{ background: m.color }}
+                    onClick={() => set({ mat: m.id })}
+                  />
+                ))}
+              </span>
+            </div>
+          )}
+          {f.mat && (
             <label className="framing-row mat-width">
-              <span className="framing-label">Mat width</span>
+              <span className="framing-label">{f.float ? 'Space around' : 'Mat width'}</span>
               <input
                 type="range"
-                min={MAT_MIN}
+                min={f.float ? FLOAT_MIN : MAT_MIN}
                 max={MAT_MAX}
                 step={MAT_STEP}
                 value={f.matIn}
                 onChange={(e) => set({ matIn: Number(e.target.value) })}
-                aria-valuetext={`${num(f.matIn)} inches`}
+                aria-valuetext={`${num(f.matIn)} inches${f.float ? ' between the frame and the piece' : ''}`}
               />
               <output>{num(f.matIn)}"</output>
             </label>
+          )}
+          {f.mat && f.float && !compact && (
+            <p className="note small">The piece sits raised inside the frame with no mat, so it casts a soft shadow on the backing.</p>
           )}
           <p className="note small frame-size">
             {framingLabel(f)}. {framingWords(product, aspect, f)}.
           </p>
           {!compact && (
             <p className="note small">
-              This shows the look. We don't sell frames online yet, so we'll recommend a frame and mat for this piece and help you get it during a
+              This shows the look. We don't sell frames online yet, so we'll recommend a frame and mat or float for this piece and help you get it during a
               live consult.
             </p>
           )}
