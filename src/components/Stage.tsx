@@ -3,7 +3,9 @@ import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
 import { ppiForPiece, type DepthMap } from '../lib/depth';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
-import { canFloat, frameGrain, frameOutlines, pieceInches, pointsAttr, wood as woodLook, type Wood } from '../lib/floatFrame';
+import { canFloat, pointsAttr, type Wood } from '../lib/floatFrame';
+import { frameDrawing, outlineBox } from '../lib/frameDraw';
+import { canFrame, type Framing } from '../lib/pictureFrame';
 import { columnsBox, stripTransform, wallColumns } from '../lib/perspective';
 import { barPlace, cornerHandle, loupeBox, clampNudge, dragAngle, nudgeWords, resizeNudge } from '../lib/handles';
 import { PieceBar } from './PieceBar';
@@ -34,6 +36,7 @@ interface Props {
   onAutoAngle?: (uid: string) => Promise<number | undefined>;
   onRemove?: (uid: string) => void;
   onFrame?: (uid: string, wood: Wood | undefined, float?: number) => void;
+  onFraming?: (uid: string, f: Framing | undefined) => void;
   onDetails?: (productId: string) => void;
   /** Open a piece at true size in the phone's AR viewer (only on phones that can). */
   onInRoom?: (productId: string) => void;
@@ -89,14 +92,8 @@ export function Stage(p: Props) {
     const cols = wall && pl.angle ? wallColumns(p.room, pl.x, pl.y, w, h, pl.angle) : null;
     let box = cols ? columnsBox(cols) : { x: pl.x - w / 2, y: wall ? pl.y - h / 2 : pl.y - h, w, h };
     const aspect = p.aspects[prod.id] ?? 0.6;
-    let frame: (ReturnType<typeof frameOutlines> & { wood: Wood; pxPerIn: number }) | null = null;
-    if (wall && pl.frame && canFloat(prod, aspect)) {
-      const pxPerIn = w / pieceInches(prod, aspect).w;
-      frame = { ...frameOutlines(p.room, pl.x, pl.y, w, h, pxPerIn, pl.angle, pl.float), wood: pl.frame, pxPerIn };
-      const xs = frame.outer.map((q) => q[0]);
-      const ys = frame.outer.map((q) => q[1]);
-      box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-    }
+    const frame = wall ? frameDrawing(p.room, pl, prod, aspect, w, h) : null;
+    if (frame) box = outlineBox(frame.outer);
     return { prod, w, h, wall, cols, box, frame };
   };
 
@@ -286,26 +283,15 @@ export function Stage(p: Props) {
                 <rect className="halo" x={box.x - 6} y={box.y - 6} width={box.w + 12} height={box.h + 12} rx={8} />
                 {frame && (
                   <g className="float-frame" aria-hidden="true">
-                    <polygon points={pointsAttr(frame.outer)} fill={woodLook(frame.wood).face} />
-                    {(() => {
-                      const look = woodLook(frame.wood);
-                      const grain = frameGrain(frame.outer, frame.gap, frame.pxPerIn, `${pl.uid}-${frame.wood}`);
-                      return (
-                        <>
-                          {grain.lines.map((l, i) => (
-                            <polyline key={`g${i}`} points={pointsAttr(l.pts)} fill="none" stroke={look.grain} strokeWidth={l.width} strokeOpacity={l.opacity} strokeLinecap="round" strokeLinejoin="round" />
-                          ))}
-                          {grain.sides.map((sd, i) => (
-                            <polygon key={`s${i}`} points={pointsAttr(sd.pts)} fill={sd.color} fillOpacity={sd.opacity} />
-                          ))}
-                          {grain.miters.map(([a, b], i) => (
-                            <line key={`m${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={look.edge} strokeWidth={frame.pxPerIn * 0.025} strokeOpacity={0.7} />
-                          ))}
-                          <polygon points={pointsAttr(frame.outer)} fill="none" stroke={look.edge} strokeWidth={frame.pxPerIn * 0.06} strokeLinejoin="miter" />
-                        </>
-                      );
-                    })()}
-                    <polygon points={pointsAttr(frame.gap)} fill={woodLook(frame.wood).gap} />
+                    {frame.shapes.map((sh, i) =>
+                      sh.k === 'fill' ? (
+                        <polygon key={i} points={pointsAttr(sh.pts)} fill={sh.color} fillOpacity={sh.alpha} />
+                      ) : sh.closed ? (
+                        <polygon key={i} points={pointsAttr(sh.pts)} fill="none" stroke={sh.color} strokeWidth={sh.width} strokeOpacity={sh.alpha} strokeLinejoin="miter" />
+                      ) : (
+                        <polyline key={i} points={pointsAttr(sh.pts)} fill="none" stroke={sh.color} strokeWidth={sh.width} strokeOpacity={sh.alpha} strokeLinecap="round" strokeLinejoin="round" />
+                      ),
+                    )}
                   </g>
                 )}
                 {cols ? (
@@ -406,6 +392,7 @@ export function Stage(p: Props) {
         onInRoom={p.onInRoom ? () => p.onInRoom!(selGeom.prod.id) : undefined}
         onRemove={p.onRemove ? () => p.onRemove!(sel.uid) : undefined}
         onFrame={p.onFrame && canFloat(selGeom.prod, p.aspects[selGeom.prod.id]) ? (w, f) => p.onFrame!(sel.uid, w, f) : undefined}
+        onFraming={p.onFraming && canFrame(selGeom.prod) ? (f) => p.onFraming!(sel.uid, f) : undefined}
         aspect={p.aspects[selGeom.prod.id]}
         onClose={() => p.onSelect(null)}
       />

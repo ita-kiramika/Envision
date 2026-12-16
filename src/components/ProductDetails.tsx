@@ -1,6 +1,7 @@
 import { canFloat, frameWords } from '../lib/floatFrame';
 import { SHIPPING_NOTE } from '../lib/shipping';
 import { ThamesCredit } from './FrameChooser';
+import { canFrame } from '../lib/pictureFrame';
 import { useEffect } from 'react';
 import type { Product } from '../lib/types';
 import { track } from '../lib/track';
@@ -38,6 +39,12 @@ export function ProductDetails({ product: p, onClose, onAdd, placedOnce }: { pro
           <p className="note">
             <b>Size:</b> {sizeLine(p)}
           </p>
+          {canFrame(p) && (
+            <p className="note">
+              <b>Try it framed:</b> see this piece on your photo in a black, white, natural wood, silver or gold frame, with or without a white
+              mat in the width you like. We don't sell frames online yet, so we'll recommend one and help you get it during a live consult.
+            </p>
+          )}
           {canFloat(p) && (
             <p className="note">
               <b>Floating frame by Thames Workshop:</b> you can try this piece in a pine, cherry, maple or walnut floating frame on your photo, with a 1/8" or 2" float. {frameWords(p)} with a 1/8" float. Frames are ordered through a live consult.{' '}

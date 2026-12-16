@@ -30,6 +30,7 @@ import { estimateWallAngle, photoGray } from './lib/perspective';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
 import { floatLabel, placedFramePrice, woodName, type Wood } from './lib/floatFrame';
+import { framingLabel, placedFraming, type Framing } from './lib/pictureFrame';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'room' | 'place';
 // Circling and describing a change ('touchup') is optional, so it isn't a numbered step: it opens from a button.
@@ -172,6 +173,14 @@ export default function App() {
     () => [...new Set(placed.map((p) => p.productId))].map((id) => byId.get(id)!).filter(Boolean),
     [placed, byId],
   );
+  /** Picture frames and mats tried on placed pieces (no price: these are arranged at a consult). */
+  const framings = placed
+    .map((q) => {
+      const pr = byId.get(q.productId);
+      const fr = placedFraming(q, pr);
+      return pr && fr ? { uid: q.uid, productId: pr.id, piece: pr.name, framing: fr } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x != null);
   /** Floating frames on placed pieces, one line each. */
   const frames = placed
     .map((q) => {
@@ -187,7 +196,12 @@ export default function App() {
   /** What the consult request lists: a framed piece says which frame. */
   const consultPieces = placedProducts.map((p) => {
     const choices = [...new Set(frames.filter((f) => f.productId === p.id).map((f) => `${woodName(f.wood).toLowerCase()} with a ${floatLabel(f.float)} float`))];
-    return choices.length ? { ...p, name: `${p.name} (in a Thames Workshop floating frame: ${choices.join(' or ')})` } : p;
+    const looks = [...new Set(framings.filter((f) => f.productId === p.id).map((f) => framingLabel(f.framing).toLowerCase()))];
+    const notes = [
+      ...(choices.length ? [`in a Thames Workshop floating frame: ${choices.join(' or ')}`] : []),
+      ...(looks.length ? [`tried framed: ${looks.join(' or ')}; wants frame recommendations`] : []),
+    ];
+    return notes.length ? { ...p, name: `${p.name} (${notes.join('; ')})` } : p;
   });
 
   // The drawing is made from the first photo, so taking things out of the drawing never depends on
@@ -361,6 +375,11 @@ export default function App() {
     setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, frame: wood, float: float ?? p.float } : p)));
     const q = placed.find((p) => p.uid === id);
     track('frame_chosen', q?.productId ?? null, { wood: wood ?? 'none', float: float ?? q?.float ?? 0.125 });
+  };
+  const setFraming = (id: string, f: Framing | undefined) => {
+    setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, framing: f } : p)));
+    const q = placed.find((p) => p.uid === id);
+    track('frame_chosen', q?.productId ?? null, f ? { type: 'picture frame', finish: f.finish, mat: f.mat ?? 'none', matIn: f.mat ? f.matIn : 0 } : { type: 'picture frame', finish: 'none' });
   };
   const autoAngleFor = (id: string) => {
     const q = placed.find((p) => p.uid === id);
@@ -621,6 +640,7 @@ export default function App() {
               onAutoAngle={autoAngleFor}
               onRemove={removePiece}
               onFrame={setFrame}
+              onFraming={setFraming}
               onDetails={(id) => {
                 setDetails(id);
                 track('details_opened', id, { from: 'photo' });
@@ -683,6 +703,7 @@ export default function App() {
                   onAngle={setAngle}
                   onAutoAngle={autoAngleFor}
                   onFrame={setFrame}
+                  onFraming={setFraming}
                   onDetails={(id) => {
                     setDetails(id);
                     track('details_opened', id, { from: 'list' });
@@ -711,9 +732,19 @@ export default function App() {
                         </li>
                       ))}
                     </ul>
-                    {frames.length > 0 && (
+                    {framings.length > 0 && (
+                      <ul className="framing-lines">
+                        {framings.map((f) => (
+                          <li key={f.uid} className="frame-line">
+                            <span>{framingLabel(f.framing)} for {f.piece}</span>
+                            <span className="price">At consult</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {(frames.length > 0 || framings.length > 0) && (
                       <p className="note small">
-                        Frames are ordered through a live consult.{' '}
+                        Frames are ordered through a live consult{framings.length > 0 ? ", where we'll recommend a frame and mat" : ''}.{' '}
                         <button className="link tight" onClick={() => { setConsultOpen(true); track('consult_opened', null, { from: 'frame note' }); }}>
                           Request one
                         </button>{' '}

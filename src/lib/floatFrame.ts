@@ -89,7 +89,7 @@ export function woodName(w: Wood) {
 }
 
 /** Inches to the nearest 1/8, written the way framers write them: 21 1/4, 3/4. */
-const num = (n: number) => {
+export const num = (n: number) => {
   const e = Math.round(n * 8);
   const whole = Math.floor(e / 8);
   let top = e % 8;
@@ -114,23 +114,25 @@ export function placedFramePrice(pl: Placed, p: Product | undefined, aspect?: nu
   return framePrice(s.w, s.h, pl.frame);
 }
 
-type Pt = [number, number];
+export type Pt = [number, number];
 
 /**
  * Outlines to draw the frame on the photo: the wood's outer edge and the dark gap around the
  * canvas, in image px. w and h are the canvas as drawn; pxPerIn is its scale.
  */
+/** Outlines d inches (as px) outside the piece on every side, following the wall's angle. */
+export function wallRing(view: View, cx: number, cy: number, w: number, h: number, d: number, angle?: number): Pt[] {
+  const W = w + 2 * d;
+  const H = h + 2 * d;
+  if (!angle) return [[cx - W / 2, cy - H / 2], [cx + W / 2, cy - H / 2], [cx + W / 2, cy + H / 2], [cx - W / 2, cy + H / 2]];
+  const cols = wallColumns(view, cx, cy, W, H, angle, 8);
+  return [...cols.map((c): Pt => [c.x, c.top]), ...[...cols].reverse().map((c): Pt => [c.x, c.bottom])];
+}
+
 export function frameOutlines(view: View, cx: number, cy: number, w: number, h: number, pxPerIn: number, angle?: number, float = DEFAULT_FLOAT) {
   const g = float * pxPerIn;
   const f = (float + FACE_IN) * pxPerIn;
-  const ring = (d: number): Pt[] => {
-    const W = w + 2 * d;
-    const H = h + 2 * d;
-    if (!angle) return [[cx - W / 2, cy - H / 2], [cx + W / 2, cy - H / 2], [cx + W / 2, cy + H / 2], [cx - W / 2, cy + H / 2]];
-    const cols = wallColumns(view, cx, cy, W, H, angle, 8);
-    return [...cols.map((c): Pt => [c.x, c.top]), ...[...cols].reverse().map((c): Pt => [c.x, c.bottom])];
-  };
-  return { outer: ring(f), gap: ring(g), extra: 2 * f };
+  return { outer: wallRing(view, cx, cy, w, h, f, angle), gap: wallRing(view, cx, cy, w, h, g, angle), extra: 2 * f };
 }
 
 export const pointsAttr = (pts: Pt[]) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
@@ -177,6 +179,28 @@ export type GrainLine = { pts: Pt[]; width: number; opacity: number };
  * wavy lines running along it, mitred at the corners like a real frame. Works for straight and
  * angled walls, since it follows the same outlines. Widths are in image px.
  */
+/** Index chains for the four sides of a ring outline: top, right, bottom, left. */
+export function sideIndex(n: number) {
+  return [
+    Array.from({ length: n }, (_, i) => i),
+    [n - 1, n],
+    Array.from({ length: n }, (_, i) => n + i),
+    [2 * n - 1, 0],
+  ];
+}
+
+/** The four side bands between an outer and an inner outline, each as a polygon. */
+export function ringSides(outer: Pt[], inner: Pt[]): Pt[][] {
+  return sideIndex(outer.length / 2).map((ix) => [...ix.map((i) => outer[i]), ...[...ix].reverse().map((i) => inner[i])]);
+}
+
+/** The same side band, but only part of the way in: from fraction t0 to t1 of the way from outer to inner. */
+export function ringBand(outer: Pt[], inner: Pt[], side: number, t0: number, t1: number): Pt[] {
+  const ix = sideIndex(outer.length / 2)[side];
+  const at = (i: number, t: number) => lerp(outer[i], inner[i], t);
+  return [...ix.map((i) => at(i, t0)), ...[...ix].reverse().map((i) => at(i, t1))];
+}
+
 export function frameGrain(outer: Pt[], gap: Pt[], pxPerIn: number, seed: string) {
   const n = outer.length / 2;
   const idx = [

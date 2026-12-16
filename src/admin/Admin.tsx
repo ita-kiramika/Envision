@@ -469,7 +469,7 @@ export function Admin() {
                 Sizes
               </button>
               <button aria-pressed={tab === 'frames'} onClick={() => setTab('frames')}>
-                Floating frames
+                Frames
               </button>
             </div>
             <div className="seg3 range" role="group" aria-label="Date range">

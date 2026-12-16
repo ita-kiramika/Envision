@@ -3,7 +3,7 @@ import { pieceSizePx } from './scale';
 import { ppiForPiece, type DepthMap } from './depth';
 import { columnsBox, stripTransform, wallColumns } from './perspective';
 import { drawContactShadow, drawWallShadow } from './shadow';
-import { canFloat, frameGrain, frameOutlines, pieceInches, wood as woodLook } from './floatFrame';
+import { frameDrawing, outlineBox, paintShapes } from './frameDraw';
 
 const imgCache = new Map<string, Promise<HTMLImageElement>>();
 export function loadImage(src: string): Promise<HTMLImageElement> {
@@ -47,59 +47,11 @@ export async function renderArrangement(
     if (size == null) continue;
     const { w, h } = size;
     const aspect = img.naturalWidth / img.naturalHeight;
-    const frame = prod.kind === 'wall' && p.frame && canFloat(prod, aspect)
-      ? frameOutlines(room, p.x, p.y, w, h, w / pieceInches(prod, aspect).w, p.angle, p.float)
-      : null;
+    const frame = frameDrawing(room, p, prod, aspect, w, h);
     if (frame) {
-      const xs = frame.outer.map((q) => q[0]);
-      const ys = frame.outer.map((q) => q[1]);
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      drawWallShadow(ctx, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0);
-      const look = woodLook(p.frame!);
-      const poly = (pts: [number, number][]) => {
-        ctx.beginPath();
-        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.closePath();
-      };
-      const pxPerIn = w / pieceInches(prod, aspect).w;
-      poly(frame.outer);
-      ctx.fillStyle = look.face;
-      ctx.fill();
-      const grain = frameGrain(frame.outer, frame.gap, pxPerIn, `${p.uid}-${p.frame}`);
-      ctx.save();
-      ctx.strokeStyle = look.grain;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (const l of grain.lines) {
-        ctx.beginPath();
-        l.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.globalAlpha = l.opacity;
-        ctx.lineWidth = l.width;
-        ctx.stroke();
-      }
-      for (const sd of grain.sides) {
-        poly(sd.pts);
-        ctx.globalAlpha = sd.opacity;
-        ctx.fillStyle = sd.color;
-        ctx.fill();
-      }
-      ctx.globalAlpha = 0.7;
-      ctx.strokeStyle = look.edge;
-      ctx.lineWidth = pxPerIn * 0.025;
-      for (const [a, b] of grain.miters) {
-        ctx.beginPath();
-        ctx.moveTo(a[0], a[1]);
-        ctx.lineTo(b[0], b[1]);
-        ctx.stroke();
-      }
-      ctx.restore();
-      poly(frame.outer);
-      ctx.lineWidth = pxPerIn * 0.06;
-      ctx.strokeStyle = look.edge;
-      ctx.stroke();
-      poly(frame.gap);
-      ctx.fillStyle = look.gap;
-      ctx.fill();
+      const b = outlineBox(frame.outer);
+      drawWallShadow(ctx, b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
+      paintShapes(ctx, frame.shapes);
     }
     if (prod.kind === 'wall' && p.angle) {
       const cols = wallColumns(room, p.x, p.y, w, h, p.angle);

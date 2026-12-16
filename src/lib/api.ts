@@ -113,6 +113,7 @@ interface ProductRow {
   dims_status: string | null;
   description: string | null;
   float_frame?: boolean | null;
+  frame_kind?: 'float' | 'frame' | null;
   cutout_inset?: number[] | null;
   multiple?: boolean | null;
 }
@@ -154,7 +155,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,cutout_inset,multiple')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,frame_kind,cutout_inset,multiple')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -174,7 +175,8 @@ export async function fetchProducts(): Promise<Product[]> {
         kind: r.kind,
         sizeText: r.dims_text ?? undefined,
         description: r.description ?? undefined,
-        floatFrame: r.float_frame === true,
+        floatFrame: (r.frame_kind ?? (r.float_frame ? 'float' : null)) === 'float',
+        frameKind: r.frame_kind ?? (r.float_frame ? 'float' : undefined),
         multiple: r.multiple ?? undefined,
       }));
     }

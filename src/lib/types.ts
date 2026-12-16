@@ -26,6 +26,8 @@ export interface Product {
   description?: string;
   /** Can be shown in a Thames Workshop floating frame (canvas or panel pieces; set in admin). */
   floatFrame?: boolean;
+  /** Which frame Envision offers for this piece (set in admin): a Thames floating frame, or a picture frame and mat. */
+  frameKind?: 'float' | 'frame';
   /** False for one-of-a-kind pieces: only one can be placed. True for prints, editions and made to order. */
   multiple?: boolean;
 }
@@ -55,6 +57,8 @@ export interface Placed {
   frame?: import('./floatFrame').Wood;
   /** The frame's float in inches: the space between frame and piece. Unset means the default (1/8"). */
   float?: number;
+  /** Wall pieces that offer it: shown in a picture frame, with or without a mat. */
+  framing?: import('./pictureFrame').Framing;
 }
 
 export interface RoomPhoto {

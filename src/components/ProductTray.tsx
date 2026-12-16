@@ -7,6 +7,8 @@ import { track } from '../lib/track';
 import { shopLink } from '../lib/shopLink';
 import { canFloat, type Wood } from '../lib/floatFrame';
 import { FrameChooser } from './FrameChooser';
+import { FramingChooser } from './FramingChooser';
+import { canFrame, type Framing } from '../lib/pictureFrame';
 
 interface Props {
   products: Product[];
@@ -19,10 +21,11 @@ interface Props {
   onAngle: (uid: string, deg: number) => void;
   onAutoAngle: (uid: string) => Promise<number | undefined>;
   onFrame: (uid: string, wood: Wood | undefined, float?: number) => void;
+  onFraming: (uid: string, f: Framing | undefined) => void;
   aspects?: Record<string, number>;
 }
 
-export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, aspects = {} }: Props) {
+export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, onFraming, aspects = {} }: Props) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const [angleNote, setAngleNote] = useState('');
@@ -32,9 +35,9 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
   const needle = q.trim().toLowerCase();
   const shown = products
     .filter((p) => kind === 'all' || (p.kind ?? 'object') === kind)
-    .filter((p) => !framedOnly || canFloat(p, aspects[p.id]))
+    .filter((p) => !framedOnly || canFloat(p, aspects[p.id]) || canFrame(p))
     .filter((p) => !needle || `${p.name} ${p.artist}`.toLowerCase().includes(needle));
-  const framable = products.filter((p) => canFloat(p, aspects[p.id])).length;
+  const framable = products.filter((p) => canFloat(p, aspects[p.id]) || canFrame(p)).length;
   const hasWall = products.some((p) => p.kind === 'wall');
 
   return (
@@ -66,6 +69,9 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
           </div>
           {canFloat(selProduct, aspects[selProduct.id]) && (
             <FrameChooser product={selProduct} aspect={aspects[selProduct.id]} wood={sel.frame} float={sel.float} onChange={(w, f) => onFrame(sel.uid, w, f)} />
+          )}
+          {canFrame(selProduct) && (
+            <FramingChooser product={selProduct} aspect={aspects[selProduct.id]} framing={sel.framing} onChange={(f) => onFraming(sel.uid, f)} />
           )}
           <label className="field">
             <span>
@@ -139,6 +145,12 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
                   <span className="frame-tag">
                     <FrameMark />
                     Floating frame available
+                  </span>
+                )}
+                {canFrame(p) && (
+                  <span className="frame-tag">
+                    <FrameMark />
+                    Try it framed
                   </span>
                 )}
                 <button className="link tight" onClick={() => onDetails(p.id)}>

@@ -1,0 +1,101 @@
+import type { Product } from '../lib/types';
+import { num } from '../lib/floatFrame';
+import { DEFAULT_FRAMING, FINISHES, MATS, MAT_MAX, MAT_MIN, MAT_STEP, framingLabel, framingWords, type Framing } from '../lib/pictureFrame';
+
+interface Props {
+  product: Product;
+  aspect?: number;
+  framing?: Framing;
+  onChange: (f: Framing | undefined) => void;
+  /** The on-photo toolbar: shorter words. */
+  compact?: boolean;
+}
+
+/** Metal finishes get a little shine on their swatch, so silver and gold read as metal. */
+const swatch = (id: string, face: string, light: string) =>
+  id === 'silver' || id === 'gold' ? `linear-gradient(135deg, ${face} 0%, ${light} 45%, ${face} 70%)` : face;
+
+/** "Try it framed": frame finish, mat shade and mat width, shown on the photo. Framing is arranged at a consult. */
+export function FramingChooser({ product, aspect, framing, onChange, compact }: Props) {
+  const f = framing;
+  const set = (patch: Partial<Framing>) => onChange({ ...(f ?? DEFAULT_FRAMING), ...patch });
+  return (
+    <div className={`frame-chooser framing${compact ? ' compact' : ''}`}>
+      <div className="frame-head">
+        <button className={`btn small frame-toggle${f ? ' on' : ''}`} aria-pressed={!!f} onClick={() => onChange(f ? undefined : DEFAULT_FRAMING)}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="1" />
+            <rect x="6.5" y="6.5" width="11" height="11" />
+            <rect x="9" y="9" width="6" height="6" />
+          </svg>
+          {f ? (compact ? 'No frame' : 'Remove frame') : 'Try it framed'}
+        </button>
+      </div>
+      {f && (
+        <>
+          <div className="framing-row">
+            <span className="framing-label">Frame</span>
+            <span className="woods-mini" role="radiogroup" aria-label="Frame finish">
+              {FINISHES.map((x) => (
+                <button
+                  key={x.id}
+                  role="radio"
+                  aria-checked={f.finish === x.id}
+                  aria-label={x.name}
+                  title={x.name}
+                  className="wood-dot"
+                  style={{ background: swatch(x.id, x.face, x.light), borderColor: x.edge }}
+                  onClick={() => set({ finish: x.id })}
+                />
+              ))}
+            </span>
+          </div>
+          <div className="framing-row">
+            <span className="framing-label">Mat</span>
+            <span className="woods-mini" role="radiogroup" aria-label="Mat">
+              <button role="radio" aria-checked={!f.mat} className="mat-none" onClick={() => set({ mat: null })}>
+                None
+              </button>
+              {MATS.map((m) => (
+                <button
+                  key={m.id}
+                  role="radio"
+                  aria-checked={f.mat === m.id}
+                  aria-label={m.name}
+                  title={m.name}
+                  className="wood-dot mat-dot"
+                  style={{ background: m.color }}
+                  onClick={() => set({ mat: m.id })}
+                />
+              ))}
+            </span>
+          </div>
+          {f.mat && (
+            <label className="framing-row mat-width">
+              <span className="framing-label">Mat width</span>
+              <input
+                type="range"
+                min={MAT_MIN}
+                max={MAT_MAX}
+                step={MAT_STEP}
+                value={f.matIn}
+                onChange={(e) => set({ matIn: Number(e.target.value) })}
+                aria-valuetext={`${num(f.matIn)} inches`}
+              />
+              <output>{num(f.matIn)}"</output>
+            </label>
+          )}
+          <p className="note small frame-size">
+            {framingLabel(f)}. {framingWords(product, aspect, f)}.
+          </p>
+          {!compact && (
+            <p className="note small">
+              This shows the look. We don't sell frames online yet, so we'll recommend a frame and mat for this piece and help you get it during a
+              live consult.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

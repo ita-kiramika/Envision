@@ -94,3 +94,4 @@
 .lb-dark { background: #2a2420; }
 .lb-hint { margin: 0; color: #f3ede4; font-size: 13px; text-align: center; }
 @media (max-width: 640px) { .admin .tabs { grid-template-columns: repeat(2, 1fr); } .lb-bar .seg3 { min-width: 0; width: 100%; } }
+.frame-pick select { min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 14.5px; max-width: 13em; }

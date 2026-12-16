@@ -393,3 +393,14 @@ textarea { resize: vertical; }
 .seg-float button { min-height: 34px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
 .seg-float button[aria-checked="true"] { background: var(--tint); border-color: #8a9a62; font-weight: 600; }
 .frame-chooser.compact .seg-float { margin: 0; }
+
+/* Picture frame and mat chooser (prints): finish, mat shade, mat width */
+.framing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; }
+.framing-label { min-width: 4.6em; color: var(--mute); font-size: 14px; }
+.frame-chooser.compact .framing-row { margin: 0; flex-basis: 100%; }
+.mat-dot { border-color: #cfc9bb; }
+.mat-none { min-height: 30px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; }
+.mat-none[aria-checked='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mat-width input[type='range'] { flex: 1 1 120px; min-width: 0; max-width: 200px; accent-color: #556b2f; min-height: 30px; }
+.mat-width output { min-width: 3.2em; font-variant-numeric: tabular-nums; }
+.shop .framing-lines { border-top: 1px solid var(--line); }
