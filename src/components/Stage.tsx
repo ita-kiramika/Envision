@@ -40,12 +40,19 @@ interface Props {
   onDetails?: (productId: string) => void;
   /** Open a piece at true size in the phone's AR viewer (only on phones that can). */
   onInRoom?: (productId: string) => void;
+  /** Show a framed piece large on its own, to see the frame up close. */
+  onCloseup?: (uid: string) => void;
 }
+
+/** How far in the photo can zoom. */
+const ZOOM_MAX = 5;
+type Zoom = { s: number; x: number; y: number };
 
 type Grab =
   | { kind: 'move'; uid: string; dx: number; dy: number }
   | { kind: 'size'; uid: string; anchor: { x: number; y: number }; start: { x: number; y: number }; n0: number; min: number }
-  | { kind: 'turn'; uid: string; sx: number; a0: number };
+  | { kind: 'turn'; uid: string; sx: number; a0: number }
+  | { kind: 'pan'; cx: number; cy: number; moved: boolean };
 
 export function Stage(p: Props) {
   const svg = useRef<SVGSVGElement>(null);
@@ -81,6 +88,78 @@ export function Stage(p: Props) {
   }, [p.room.width, p.room.height]);
   const endDrag = useRef<{ i: number; end: 1 | 2 } | null>(null);
 
+  // Zoom: s is how far in, x and y the top left of the part of the photo in view (image px).
+  const W = p.room.width;
+  const H = p.room.height;
+  const [zoom, setZoomState] = useState<Zoom>({ s: 1, x: 0, y: 0 });
+  const zoomRef = useRef(zoom);
+  const setZoom = (z: Zoom) => {
+    const sc = Math.min(ZOOM_MAX, Math.max(1, z.s));
+    const vw = W / sc;
+    const vh = H / sc;
+    const next = sc <= 1.001 ? { s: 1, x: 0, y: 0 } : { s: sc, x: Math.min(W - vw, Math.max(0, z.x)), y: Math.min(H - vh, Math.max(0, z.y)) };
+    zoomRef.current = next;
+    setZoomState(next);
+  };
+  useEffect(() => setZoom({ s: 1, x: 0, y: 0 }), [p.room.src, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Zoom to scale ns, keeping the image point (ix, iy) where it is on screen. */
+  const zoomAround = (ns: number, ix: number, iy: number, shiftX = 0, shiftY = 0) => {
+    const z = zoomRef.current;
+    const n = Math.min(ZOOM_MAX, Math.max(1, ns));
+    setZoom({ s: n, x: ix - ((ix - z.x) * z.s) / n - shiftX, y: iy - ((iy - z.y) * z.s) / n - shiftY });
+  };
+  const zoomStep = (f: number) => {
+    const z = zoomRef.current;
+    zoomAround(z.s * f, z.x + W / z.s / 2, z.y + H / z.s / 2);
+  };
+  // Full screen: the photo fills the window, for a closer look on a phone.
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const host = svg.current?.parentElement;
+    host?.classList.toggle('stage-full', full);
+    document.documentElement.classList.toggle('stage-full-on', full);
+    if (!full) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setFull(false);
+    window.addEventListener('keydown', k);
+    return () => {
+      window.removeEventListener('keydown', k);
+      host?.classList.remove('stage-full');
+      document.documentElement.classList.remove('stage-full-on');
+    };
+  }, [full]);
+  // Fingers on the photo, for pinching.
+  const ptrs = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; mx: number; my: number } | null>(null);
+  const pinched = useRef(false);
+  const clientToImage = (cx: number, cy: number) => {
+    const s = svg.current!;
+    const pt = s.createSVGPoint();
+    pt.x = cx;
+    pt.y = cy;
+    return pt.matrixTransform(s.getScreenCTM()!.inverse());
+  };
+  const imgPerScreen = () => 1 / (svg.current?.getScreenCTM()?.a || 1);
+  // Trackpad pinch (sent as ctrl + wheel) zooms; two-finger scrolling moves around once zoomed in.
+  useEffect(() => {
+    const s = svg.current;
+    if (!s) return;
+    const onWheel = (e: WheelEvent) => {
+      const z = zoomRef.current;
+      if (e.ctrlKey) {
+        e.preventDefault();
+        const pt = clientToImage(e.clientX, e.clientY);
+        zoomAround(z.s * Math.exp(-e.deltaY * 0.01), pt.x, pt.y);
+      } else if (z.s > 1) {
+        e.preventDefault();
+        const k = imgPerScreen();
+        setZoom({ ...z, x: z.x + e.deltaX * k, y: z.y + e.deltaY * k });
+      }
+    };
+    s.addEventListener('wheel', onWheel, { passive: false });
+    return () => s.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [W, H]);
+
   /** Where a placed piece is drawn, in image px. */
   const geom = (pl: Placed) => {
     const prod = p.products.get(pl.productId);
@@ -108,6 +187,22 @@ export function Stage(p: Props) {
   const clampY = (y: number) => Math.max(10, Math.min(p.room.height, y));
 
   const onDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.current.size === 2) {
+      // A second finger: stop whatever the first was doing and pinch instead.
+      const [a, b] = [...ptrs.current.values()];
+      pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+      pinched.current = true;
+      drag.current = null;
+      endDrag.current = null;
+      setDraft(null);
+      setLoupe(null);
+      setDragging(false);
+      svg.current!.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      return;
+    }
+    if (ptrs.current.size > 2 || pinched.current) return;
     const pt = toImage(e);
     if (p.mode === 'calibrate') {
       const t = e.target as Element;
@@ -134,7 +229,14 @@ export function Stage(p: Props) {
     }
     const t = e.target as Element;
     const g = t.closest('[data-uid]');
-    if (!g) return p.onSelect(null);
+    if (!g) {
+      if (zoomRef.current.s <= 1) return p.onSelect(null);
+      // Zoomed in: dragging the photo moves around it; a tap still clears the selection.
+      drag.current = { kind: 'pan', cx: e.clientX, cy: e.clientY, moved: false };
+      svg.current!.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      return;
+    }
     const uid = g.getAttribute('data-uid')!;
     const piece = p.placed.find((x) => x.uid === uid)!;
     const handle = t.closest('[data-handle]')?.getAttribute('data-handle');
@@ -147,6 +249,22 @@ export function Stage(p: Props) {
     e.preventDefault();
   };
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && ptrs.current.size >= 2) {
+      const [a, b] = [...ptrs.current.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const prev = pinch.current;
+      const k = imgPerScreen();
+      const at = clientToImage(prev.mx, prev.my);
+      const z = zoomRef.current;
+      const ns = Math.min(ZOOM_MAX, Math.max(1, z.s * (prev.d > 0 ? d / prev.d : 1)));
+      zoomAround(ns, at.x, at.y, ((mx - prev.mx) * k * z.s) / ns, ((my - prev.my) * k * z.s) / ns);
+      pinch.current = { d, mx, my };
+      return;
+    }
+    if (pinched.current) return;
     const pt = toImage(e);
     if (draft) {
       setLoupe({ x: pt.x, y: pt.y });
@@ -162,11 +280,32 @@ export function Stage(p: Props) {
     }
     const d = drag.current;
     if (!d) return;
+    if (d.kind === 'pan') {
+      const dx = e.clientX - d.cx;
+      const dy = e.clientY - d.cy;
+      if (!d.moved && Math.hypot(dx, dy) < 4) return;
+      const k = imgPerScreen();
+      const z = zoomRef.current;
+      setZoom({ ...z, x: z.x - dx * k, y: z.y - dy * k });
+      drag.current = { ...d, cx: e.clientX, cy: e.clientY, moved: true };
+      return;
+    }
     if (d.kind === 'move') p.onMove(d.uid, clampX(pt.x + d.dx), clampY(pt.y + d.dy));
     else if (d.kind === 'size') p.onNudge?.(d.uid, resizeNudge(d.anchor, d.start, pt, d.n0, d.min));
     else p.onAngle?.(d.uid, dragAngle(d.a0, e.clientX - d.sx));
   };
-  const onUp = () => {
+  const onUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    ptrs.current.delete(e.pointerId);
+    if (ptrs.current.size < 2) pinch.current = null;
+    if (pinched.current) {
+      if (ptrs.current.size === 0) pinched.current = false;
+      return;
+    }
+    if (drag.current?.kind === 'pan') {
+      if (!drag.current.moved) p.onSelect(null);
+      drag.current = null;
+      return;
+    }
     if (draft) {
       if (Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1) > 8) {
         p.onCalibrationsChange([...p.calibrations, draft]);
@@ -199,7 +338,7 @@ export function Stage(p: Props) {
     p.onMove(uid, clampX(piece.x + v[0]), clampY(piece.y + v[1]));
   };
 
-  const lineW = Math.max(2, p.room.width / 500);
+  const lineW = Math.max(2, p.room.width / 500) / zoom.s;
   const u = view.k; // one screen pixel, in image px
 
   const sel = p.mode === 'arrange' && !dragging ? p.placed.find((x) => x.uid === p.selected) : undefined;
@@ -242,8 +381,8 @@ export function Stage(p: Props) {
     <>
     <svg
       ref={svg}
-      className={`stage-svg mode-${p.mode}`}
-      viewBox={`0 0 ${p.room.width} ${p.room.height}`}
+      className={`stage-svg mode-${p.mode}${zoom.s > 1 ? ' zoomed' : ''}`}
+      viewBox={`${zoom.x} ${zoom.y} ${W / zoom.s} ${H / zoom.s}`}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
@@ -390,6 +529,24 @@ export function Stage(p: Props) {
           );
         })}
     </svg>
+    <div className="zoom-ctl" role="group" aria-label="Zoom the photo">
+      <button onClick={() => zoomStep(1.6)} disabled={zoom.s >= ZOOM_MAX} aria-label="Zoom in" title="Zoom in (or pinch)">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
+      <button onClick={() => zoomStep(1 / 1.6)} disabled={zoom.s <= 1} aria-label="Zoom out" title="Zoom out">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14" /></svg>
+      </button>
+      {zoom.s > 1 && (
+        <button className="zc-fit" onClick={() => setZoom({ s: 1, x: 0, y: 0 })} aria-label="Show the whole photo" title="Show the whole photo">
+          Fit
+        </button>
+      )}
+      <button onClick={() => setFull((f) => !f)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Enlarge the photo to full screen'} title={full ? 'Exit full screen' : 'Enlarge the photo'}>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          {full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+        </svg>
+      </button>
+    </div>
     {loupe && p.mode === 'calibrate' && view.w > 0 && <Loupe at={loupe} room={p.room} lines={lines} view={view} />}
     {sel && selGeom && barPos && (
       <PieceBar
@@ -409,6 +566,7 @@ export function Stage(p: Props) {
         aspect={p.aspects[selGeom.prod.id]}
         onClose={() => p.onSelect(null)}
         onMoveBy={moveBar}
+        onCloseup={p.onCloseup && selGeom.frame ? () => p.onCloseup!(sel.uid) : undefined}
       />
     )}
     </>

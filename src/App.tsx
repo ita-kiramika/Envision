@@ -12,6 +12,7 @@ import { HowItWorks } from './components/HowItWorks';
 import { ProductTray } from './components/ProductTray';
 import { ConsultForm } from './components/ConsultForm';
 import { ProductDetails } from './components/ProductDetails';
+import { FrameCloseup } from './components/FrameCloseup';
 import { SavedRooms } from './components/SavedRooms';
 import { SampleRooms } from './components/SampleRooms';
 import { sampleToPhoto, ROOM_TYPES, type SampleRoom } from './lib/sampleRooms';
@@ -87,6 +88,8 @@ export default function App() {
   const [consultOpen, setConsultOpen] = useState(false);
   const [afterSave, setAfterSave] = useState<{ picture: Blob; how: 'shared' | 'downloaded' } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
+  // The placed piece shown large to see its frame up close.
+  const [closeup, setCloseup] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
   const [roomId, setRoomId] = useState<string | null>(null);
@@ -489,6 +492,9 @@ export default function App() {
     }
   };
   const detailProduct = details ? byId.get(details) : undefined;
+  const closeupPiece = closeup ? placed.find((q) => q.uid === closeup) : undefined;
+  const closeupProduct = closeupPiece ? byId.get(closeupPiece.productId) : undefined;
+  const openCloseup = (uid: string) => setCloseup(uid);
 
   return (
     <div className="app">
@@ -670,6 +676,7 @@ export default function App() {
                 track('details_opened', id, { from: 'photo' });
               }}
               onInRoom={inRoom}
+              onCloseup={openCloseup}
             />
             <div className="hint">
               {step === 'scale'
@@ -728,6 +735,7 @@ export default function App() {
                   onAutoAngle={autoAngleFor}
                   onFrame={setFrame}
                   onFraming={setFraming}
+                  onCloseup={openCloseup}
                   onDetails={(id) => {
                     setDetails(id);
                     track('details_opened', id, { from: 'list' });
@@ -845,6 +853,16 @@ export default function App() {
       )}
       {consultOpen && (
         <ConsultForm pieces={consultPieces} editRequests={areas.map((a, i) => `Area ${i + 1}: ${a.note.trim() || 'Remove it'}`).join('\n')} getImage={arrangementBlob} onClose={() => setConsultOpen(false)} />
+      )}
+      {closeupPiece && closeupProduct && (
+        <FrameCloseup
+          placed={closeupPiece}
+          product={closeupProduct}
+          aspect={aspects[closeupProduct.id]}
+          onFrame={(w, f) => setFrame(closeupPiece.uid, w, f)}
+          onFraming={(f) => setFraming(closeupPiece.uid, f)}
+          onClose={() => setCloseup(null)}
+        />
       )}
       {detailProduct && (
         <ProductDetails

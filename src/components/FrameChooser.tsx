@@ -12,7 +12,23 @@ interface Props {
   onChange: (w: Wood | undefined, float?: number) => void;
   /** The on-photo toolbar: shorter words. */
   compact?: boolean;
+  /** Show the framed piece large on its own. */
+  onCloseup?: () => void;
 }
+
+/** Opens the large view of a framed piece. */
+export function CloseupButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="btn small closeup-btn" onClick={onClick}>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6" />
+        <path d="M15 15l5 5M10.5 8v5M8 10.5h5" />
+      </svg>
+      See it larger
+    </button>
+  );
+}
+
 
 /** Thames Workshop's logo, linked to their site. Shows their name if the logo can't load. */
 export function ThamesCredit({ lead = 'by' }: { lead?: string }) {
@@ -30,7 +46,7 @@ export function ThamesCredit({ lead = 'by' }: { lead?: string }) {
 }
 
 /** "Add a floating frame by Thames Workshop", the wood swatches with their prices, the float, and how the size changes. */
-export function FrameChooser({ product, aspect, wood, float = DEFAULT_FLOAT, onChange, compact }: Props) {
+export function FrameChooser({ product, aspect, wood, float = DEFAULT_FLOAT, onChange, compact, onCloseup }: Props) {
   const s = canvasInches(product, aspect);
   const price = (w: Wood) => framePrice(s.w, s.h, w);
   const floats = (
@@ -79,6 +95,7 @@ export function FrameChooser({ product, aspect, wood, float = DEFAULT_FLOAT, onC
           <p className="note small frame-size">
             {woodName(wood)} frame ${price(wood)}. {frameWords(product, aspect, float)}.
           </p>
+          {onCloseup && <CloseupButton onClick={onCloseup} />}
         </>
       )}
       {wood && !compact && (
@@ -94,6 +111,7 @@ export function FrameChooser({ product, aspect, wood, float = DEFAULT_FLOAT, onC
           </div>
           {floats}
           <p className="note small frame-size">{frameWords(product, aspect, float)}.</p>
+          {onCloseup && <CloseupButton onClick={onCloseup} />}
           <p className="note small">
             {woodName(wood)} floating frame by Thames Workshop: ${price(wood)}, added to the piece's price. Their frames are 3/8" thick, and the
             piece sits inside with a {floatLabel(float)} space all around, so it looks like it floats. Order it through a live consult. Shipping isn't included: pick up free in NYC, or choose our cheaper local delivery.

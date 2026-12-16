@@ -1,5 +1,6 @@
 import type { Product } from '../lib/types';
 import { num } from '../lib/floatFrame';
+import { CloseupButton } from './FrameChooser';
 import { DEFAULT_FRAMING, FINISHES, FLOAT_MIN, MATS, MAT_MAX, MAT_MIN, MAT_STEP, framingLabel, framingWords, type Framing } from '../lib/pictureFrame';
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
   onChange: (f: Framing | undefined) => void;
   /** The on-photo toolbar: shorter words. */
   compact?: boolean;
+  /** Show the framed piece large on its own. */
+  onCloseup?: () => void;
 }
 
 /** Metal finishes get a little shine on their swatch, so silver and gold read as metal. */
@@ -16,7 +19,7 @@ const swatch = (id: string, face: string, light: string) =>
   id === 'silver' || id === 'gold' ? `linear-gradient(135deg, ${face} 0%, ${light} 45%, ${face} 70%)` : face;
 
 /** "Try it framed": frame finish, mat shade and mat width, shown on the photo. Framing is arranged at a consult. */
-export function FramingChooser({ product, aspect, framing, onChange, compact }: Props) {
+export function FramingChooser({ product, aspect, framing, onChange, compact, onCloseup }: Props) {
   const f = framing;
   const set = (patch: Partial<Framing>) => onChange({ ...(f ?? DEFAULT_FRAMING), ...patch });
   return (
@@ -104,6 +107,7 @@ export function FramingChooser({ product, aspect, framing, onChange, compact }: 
           <p className="note small frame-size">
             {framingLabel(f)}. {framingWords(product, aspect, f)}.
           </p>
+          {onCloseup && <CloseupButton onClick={onCloseup} />}
           {!compact && (
             <p className="note small">
               This shows the look. We don't sell frames online yet, so we'll recommend a frame and mat or float for this piece and help you get it during a

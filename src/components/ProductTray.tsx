@@ -23,9 +23,10 @@ interface Props {
   onFrame: (uid: string, wood: Wood | undefined, float?: number) => void;
   onFraming: (uid: string, f: Framing | undefined) => void;
   aspects?: Record<string, number>;
+  onCloseup?: (uid: string) => void;
 }
 
-export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, onFraming, aspects = {} }: Props) {
+export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, onFraming, onCloseup, aspects = {} }: Props) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const [angleNote, setAngleNote] = useState('');
@@ -68,10 +69,10 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
             </button>
           </div>
           {canFloat(selProduct, aspects[selProduct.id]) && (
-            <FrameChooser product={selProduct} aspect={aspects[selProduct.id]} wood={sel.frame} float={sel.float} onChange={(w, f) => onFrame(sel.uid, w, f)} />
+            <FrameChooser product={selProduct} aspect={aspects[selProduct.id]} wood={sel.frame} float={sel.float} onChange={(w, f) => onFrame(sel.uid, w, f)} onCloseup={onCloseup && sel.frame ? () => onCloseup(sel.uid) : undefined} />
           )}
           {canFrame(selProduct) && (
-            <FramingChooser product={selProduct} aspect={aspects[selProduct.id]} framing={sel.framing} onChange={(f) => onFraming(sel.uid, f)} />
+            <FramingChooser product={selProduct} aspect={aspects[selProduct.id]} framing={sel.framing} onChange={(f) => onFraming(sel.uid, f)} onCloseup={onCloseup && sel.framing ? () => onCloseup(sel.uid) : undefined} />
           )}
           <label className="field">
             <span>

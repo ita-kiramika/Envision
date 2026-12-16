@@ -25,6 +25,8 @@ interface Props {
   onClose: () => void;
   /** Drag the box by its top line, so it can be moved off the piece. */
   onMoveBy?: (dx: number, dy: number) => void;
+  /** Show the framed piece large on its own. */
+  onCloseup?: () => void;
 }
 
 const STEP = 3;
@@ -115,8 +117,8 @@ export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, r
           </Tool>
         )}
       </div>
-      {p.onFraming && <FramingChooser compact product={p.product} aspect={p.aspect} framing={p.placed.framing} onChange={p.onFraming} />}
-      {p.onFrame && <FrameChooser compact product={p.product} aspect={p.aspect} wood={p.placed.frame} float={p.placed.float} onChange={p.onFrame} />}
+      {p.onFraming && <FramingChooser compact product={p.product} aspect={p.aspect} framing={p.placed.framing} onChange={p.onFraming} onCloseup={p.onCloseup} />}
+      {p.onFrame && <FrameChooser compact product={p.product} aspect={p.aspect} wood={p.placed.frame} float={p.placed.float} onChange={p.onFrame} onCloseup={p.onCloseup} />}
     </div>
   );
 });
