@@ -4,6 +4,7 @@ import { FloatFrames } from './FloatFrames';
 import { SizeReview } from './SizeReview';
 import { FixPicture, type FixRow } from './FixPicture';
 import { PieceTypes } from './PieceTypes';
+import { Lightbox, useLightbox } from './Lightbox';
 
 const db = createClient(import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_ANON_KEY as string, {
   auth: { persistSession: true, detectSessionInUrl: true, storageKey: 'kiramika-envision-admin' },
@@ -387,7 +388,8 @@ export function Admin() {
   const [days, setDays] = useState(30);
   const [stats, setStats] = useState<Stats | null>(null);
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState<'usage' | 'consults' | 'pieces' | 'sizes'>('usage');
+  const [tab, setTab] = useState<'usage' | 'consults' | 'pieces' | 'sizes' | 'frames'>('usage');
+  const zoom = useLightbox();
   const [typeWaiting, setTypeWaiting] = useState(0);
 
   useEffect(() => {
@@ -463,7 +465,10 @@ export function Admin() {
                 Piece images{typeWaiting ? ` (${typeWaiting} new)` : ''}
               </button>
               <button aria-pressed={tab === 'sizes'} onClick={() => setTab('sizes')}>
-                Sizes and frames
+                Sizes
+              </button>
+              <button aria-pressed={tab === 'frames'} onClick={() => setTab('frames')}>
+                Floating frames
               </button>
             </div>
             <div className="seg3 range" role="group" aria-label="Date range">
@@ -544,8 +549,9 @@ export function Admin() {
           ) : tab === 'sizes' ? (
             <>
               <SizeReview db={db} />
-              <FloatFrames db={db} />
             </>
+          ) : tab === 'frames' ? (
+            <FloatFrames db={db} />
           ) : stats.consults.length ? (
             <ul className="consults">
               {stats.consults.map((c) => (
@@ -557,6 +563,7 @@ export function Admin() {
           )}
         </>
       )}
+      {zoom.src && <Lightbox src={zoom.src} onClose={zoom.close} />}
     </div>
   );
 }

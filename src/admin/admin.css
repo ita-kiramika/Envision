@@ -1,5 +1,5 @@
 .admin .toolbar { margin-bottom: 14px; }
-.admin .tabs { min-width: 600px; margin: 0; grid-template-columns: repeat(4, 1fr); }
+.admin .tabs { min-width: 720px; margin: 0; grid-template-columns: repeat(5, 1fr); }
 .admin .range { min-width: 260px; margin: 0; }
 .admin .card { margin-bottom: 16px; }
 .signin { max-width: 420px; }
@@ -77,3 +77,20 @@
 .fixpic-result img { max-width: 100%; max-height: 220px; object-fit: contain; }
 @media (max-width: 640px) { .fixpic-work { grid-template-columns: 1fr; } }
 .admin .card h3 { font-size: 15px; margin: 18px 0 4px; }
+
+/* Click a thumbnail to see it large */
+.thumb img, .tray li > img, .fixpic img { cursor: zoom-in; }
+.thumb img:focus-visible, .tray li > img:focus-visible, .fixpic img:focus-visible { outline: 2px solid var(--olive); outline-offset: 2px; }
+.lightbox { position: fixed; inset: 0; z-index: 1000; background: rgba(28, 23, 19, 0.82); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; padding: 14px; }
+.lb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--paper, #fbf7f1); border-radius: 8px; padding: 6px 12px; }
+.lb-bar .seg3 { margin: 0; min-width: 300px; }
+.lb-bar .btn { margin-left: auto; }
+.lb-size { font-size: 13px; color: var(--mute); }
+.lb-stage { overflow: auto; border-radius: 8px; display: grid; place-items: center; }
+.lb-stage img { display: block; margin: auto; }
+.lb-fit img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lb-check { background-color: #fff; background-image: linear-gradient(45deg, #d9d4cc 25%, transparent 25%), linear-gradient(-45deg, #d9d4cc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d9d4cc 75%), linear-gradient(-45deg, transparent 75%, #d9d4cc 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
+.lb-white { background: #fff; }
+.lb-dark { background: #2a2420; }
+.lb-hint { margin: 0; color: #f3ede4; font-size: 13px; text-align: center; }
+@media (max-width: 640px) { .admin .tabs { grid-template-columns: repeat(2, 1fr); } .lb-bar .seg3 { min-width: 0; width: 100%; } }
