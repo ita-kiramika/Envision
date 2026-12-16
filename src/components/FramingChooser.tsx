@@ -1,3 +1,4 @@
+import { ConsultTip } from './ConsultTip';
 import type { Product } from '../lib/types';
 import { num } from '../lib/floatFrame';
 import { CloseupButton } from './FrameChooser';
@@ -116,6 +117,7 @@ export function FramingChooser({ product, aspect, framing, onChange, compact, on
           )}
         </>
       )}
+      <ConsultTip />
     </div>
   );
 }

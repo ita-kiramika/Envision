@@ -106,7 +106,11 @@ async function fetchShopCategories(key: string): Promise<Map<string, string> | n
     const root = all.find((c) => c.slug === "all-products")?.id;
     if (!root) return null;
     const out = new Map<string, string>();
-    for (const c of all) if (c.parentCategory?.id === root && c.visible !== false && c.slug !== "filter-by-artist") out.set(c.id, c.name.trim());
+    // The shop's filters are the children of All Products, plus Prints, which sits at the top of the store menu.
+    for (const c of all) {
+      if (c.visible === false || c.slug === "filter-by-artist") continue;
+      if (c.parentCategory?.id === root || c.slug === "prints") out.set(c.id, c.name.trim());
+    }
     return out;
   } catch (_e) {
     return null;

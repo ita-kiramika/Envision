@@ -400,8 +400,6 @@ textarea { resize: vertical; }
 .frame-chooser.compact .note { font-size: 13.5px; }
 .tray .frame-tag { display: inline-flex; align-items: center; gap: 5px; width: fit-content; margin: 2px 0 0; color: #4d5f2b; font-size: 13.5px; }
 .tray li:has(.frame-tag) img { box-shadow: 0 0 0 2px #c9b48a; }
-.frame-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin: 0 0 10px; padding: 6px 14px; border: 1px solid #b8c39c; border-radius: 999px; background: #f2f4ea; color: #3f5222; font-size: 14.5px; cursor: pointer; }
-.frame-filter.on { background: #3f5222; border-color: #3f5222; color: #fff; }
 .shop li.frame-line { grid-template-columns: minmax(0, 1fr) auto; font-size: 14.5px; color: var(--mute); }
 .frame-chooser.compact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .frame-chooser.compact .frame-size { flex-basis: 100%; margin: 0; }
@@ -502,12 +500,12 @@ html.stage-full-on .dock { display: none; }
 
 /* Filter and Sort menus for the list of pieces, with the shop page's choices. */
 .piece-tools { margin: 0 0 10px; }
-.piece-tools-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.filter-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.piece-tools-row { display: flex; align-items: center; gap: 16px; }
+.filter-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
 .filter-btn.on { border-color: var(--ink); }
 .filter-btn .caret { font-size: 11px; color: var(--mute); }
-.sort-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; color: var(--mute); }
-.sort-pick select { min-height: 40px; padding: 6px 30px 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; }
+.sort-pick { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; color: var(--mute); }
+.sort-pick select { flex: 1 1 auto; min-width: 0; max-width: 220px; min-height: 40px; padding: 6px 30px 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; }
 .filter-panel { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--tint); display: grid; gap: 12px; }
 .filter-group { border: 0; margin: 0; padding: 0; min-width: 0; }
 .filter-group legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 14.5px; color: var(--ink); }
@@ -519,3 +517,6 @@ html.stage-full-on .dock { display: none; }
 .price-range { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--mute); font-size: 14.5px; }
 .price-range label { display: inline-flex; align-items: center; gap: 6px; }
 .price-range input { width: 96px; min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font: inherit; font-size: 15px; color: var(--ink); }
+
+.consult-tip { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: #f2f4ea; color: #3f5222; font-size: 14px; line-height: 1.4; }
+.consult-tip .link { color: inherit; font-weight: 600; }

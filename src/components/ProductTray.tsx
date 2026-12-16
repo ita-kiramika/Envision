@@ -34,7 +34,6 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const [angleNote, setAngleNote] = useState('');
-  const [framedOnly, setFramedOnly] = useState(false);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSort] = useState<SortKey>('featured');
   const sel = placed.find((p) => p.uid === selected);
@@ -43,12 +42,10 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
   const ofKind = products.filter((p) => kind === 'all' || (p.kind ?? 'object') === kind);
   const shown = sortPieces(
     applyFilters(ofKind, filters, hiddenFilters)
-      .filter((p) => !framedOnly || kind === 'object' || canFloat(p, aspects[p.id]) || canFrame(p))
       .filter((p) => !needle || `${p.name} ${p.artist}`.toLowerCase().includes(needle)),
     sort,
   );
-  const narrowed = shown.length < ofKind.length && (activeCount(filters, hiddenFilters) > 0 || framedOnly || !!needle);
-  const framable = products.filter((p) => canFloat(p, aspects[p.id]) || canFrame(p)).length;
+  const narrowed = shown.length < ofKind.length && (activeCount(filters, hiddenFilters) > 0 || !!needle);
   const hasWall = products.some((p) => p.kind === 'wall');
 
   return (
@@ -133,12 +130,6 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
             </button>
           ))}
         </div>
-      )}
-      {framable > 0 && kind !== 'object' && (
-        <button className={`frame-filter${framedOnly ? ' on' : ''}`} aria-pressed={framedOnly} onClick={() => setFramedOnly((v) => !v)}>
-          <FrameMark />
-          {framedOnly ? `Showing pieces you can frame (${framable}). Show all` : `Show pieces you can frame (${framable})`}
-        </button>
       )}
       {products.length > 4 && (
         <PieceFilters products={ofKind} filters={filters} onFilters={setFilters} sort={sort} onSort={setSort} hidden={hiddenFilters} />

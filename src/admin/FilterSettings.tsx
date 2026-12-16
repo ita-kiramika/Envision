@@ -4,7 +4,8 @@ import { FILTER_GROUPS } from '../lib/pieceFilters';
 
 const NOTES: Record<string, string> = {
   price: 'Lowest and highest price.',
-  category: 'Functional Art, Decorative Art, Ceramics, Wall Art, Judaica, Photography.',
+  frame: 'Envision with a Thames floating frame, Envision framed.',
+  category: 'Functional Art, Decorative Art, Ceramics, Wall Art, Prints, Judaica, Photography.',
   availability: 'Made to Order, Available Now.',
   fulfillment: 'Domestic Shipping, NYC Pickup.',
   artist: 'Every artist with a piece in the planner.',

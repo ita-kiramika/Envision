@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeCount, applyFilters, filterOptions, NO_FILTERS, sortPieces } from './pieceFilters';
+import { activeCount, applyFilters, filterOptions, FRAME_FRAMED, FRAME_THAMES, NO_FILTERS, sortPieces } from './pieceFilters';
 import { priceNumber } from './api';
 import type { Product } from './types';
 
@@ -12,6 +12,17 @@ const list = [
 ];
 
 describe('piece filters', () => {
+  it('offers the two Envision frame choices', () => {
+    const framed = [
+      p('canvas', { kind: 'wall', heightIn: 12, widthIn: 12, floatFrame: true, frameKind: 'float' }),
+      p('print', { kind: 'wall', heightIn: 10, widthIn: 8, frameKind: 'frame' }),
+      p('vase', { kind: 'object' }),
+    ];
+    expect(filterOptions(framed).frame.map((c) => c.value)).toEqual([FRAME_THAMES, FRAME_FRAMED]);
+    expect(applyFilters(framed, { ...NO_FILTERS, frame: [FRAME_THAMES] }).map((x) => x.id)).toEqual(['canvas']);
+    expect(applyFilters(framed, { ...NO_FILTERS, frame: [FRAME_THAMES, FRAME_FRAMED] }).map((x) => x.id)).toEqual(['canvas', 'print']);
+  });
+
   it('lists choices in the shop order with counts', () => {
     const o = filterOptions(list);
     expect(o.category.map((c) => c.value)).toEqual(['Functional Art', 'Decorative Art', 'Ceramics', 'Wall Art']);

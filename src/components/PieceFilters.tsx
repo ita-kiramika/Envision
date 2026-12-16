@@ -13,7 +13,7 @@ interface Props {
   hidden: string[];
 }
 
-type ListKey = 'category' | 'availability' | 'fulfillment' | 'artist';
+type ListKey = 'frame' | 'category' | 'availability' | 'fulfillment' | 'artist';
 
 /** A Filter menu and a Sort menu for the list of pieces, with the same choices as the shop page. */
 export function PieceFilters({ products, filters, onFilters, sort, onSort, hidden }: Props) {
@@ -38,13 +38,6 @@ export function PieceFilters({ products, filters, onFilters, sort, onSort, hidde
   return (
     <div className="piece-tools">
       <div className="piece-tools-row">
-        {groups.length > 0 && (
-          <button className={`btn small filter-btn${n ? ' on' : ''}`} aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => setOpen((v) => !v)}>
-            <FilterMark />
-            Filter{n ? ` (${n})` : ''}
-            <span className="caret" aria-hidden="true">{open ? '▴' : '▾'}</span>
-          </button>
-        )}
         <label className="sort-pick">
           <span>Sort</span>
           <select
@@ -61,6 +54,13 @@ export function PieceFilters({ products, filters, onFilters, sort, onSort, hidde
             ))}
           </select>
         </label>
+        {groups.length > 0 && (
+          <button className={`btn small filter-btn${n ? ' on' : ''}`} aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => setOpen((v) => !v)}>
+            <FilterMark />
+            Filter{n ? ` (${n})` : ''}
+            <span className="caret" aria-hidden="true">{open ? '▴' : '▾'}</span>
+          </button>
+        )}
       </div>
       {open && groups.length > 0 && (
         <div className="filter-panel" id={`${id}-panel`}>

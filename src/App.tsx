@@ -1,3 +1,4 @@
+import { CONSULT_EVENT } from './components/ConsultTip';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SHIPPING_NOTE } from './lib/shipping';
 import { EnvisionMark } from './components/KiramikaMark';
@@ -87,6 +88,11 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [consultOpen, setConsultOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setConsultOpen(true);
+    window.addEventListener(CONSULT_EVENT, open);
+    return () => window.removeEventListener(CONSULT_EVENT, open);
+  }, []);
   const [afterSave, setAfterSave] = useState<{ picture: Blob; how: 'shared' | 'downloaded' } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   // The placed piece shown large to see its frame up close.

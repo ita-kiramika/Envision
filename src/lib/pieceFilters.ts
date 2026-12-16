@@ -1,20 +1,28 @@
 // Filters and sort for the list of pieces, matching the shop page on kiramika.com.
 // Within a group a piece needs any ticked choice; across groups it needs all of them.
 import type { Product } from './types';
+import { canFloat } from './floatFrame';
+import { canFrame } from './pictureFrame';
 
-export type FilterGroup = 'price' | 'category' | 'availability' | 'fulfillment' | 'artist';
+export type FilterGroup = 'price' | 'frame' | 'category' | 'availability' | 'fulfillment' | 'artist';
 export const FILTER_GROUPS: { key: FilterGroup; label: string }[] = [
   { key: 'price', label: 'Price' },
+  { key: 'frame', label: 'Frame' },
   { key: 'category', label: 'Category' },
   { key: 'availability', label: 'Availability' },
   { key: 'fulfillment', label: 'Fulfillment' },
   { key: 'artist', label: 'Artist' },
 ];
 
+/** Envision's own frame choices, not shop categories. */
+export const FRAME_THAMES = 'Envision with a Thames floating frame';
+export const FRAME_FRAMED = 'Envision framed';
+const FRAMES = [FRAME_THAMES, FRAME_FRAMED];
+
 const AVAILABILITY = ['Made to Order', 'Available Now'];
 const FULFILLMENT = ['Domestic Shipping', 'NYC Pickup'];
 /** The shop's own order for its categories; any new ones follow in A to Z order. */
-const CATEGORY_ORDER = ['Functional Art', 'Decorative Art', 'Ceramics', 'Wall Art', 'Judaica', 'Photography'];
+const CATEGORY_ORDER = ['Functional Art', 'Decorative Art', 'Ceramics', 'Wall Art', 'Prints', 'Judaica', 'Photography'];
 
 export type SortKey = 'featured' | 'newest' | 'price-asc' | 'price-desc' | 'name-asc' | 'name-desc';
 export const SORTS: { key: SortKey; label: string }[] = [
@@ -27,6 +35,7 @@ export const SORTS: { key: SortKey; label: string }[] = [
 ];
 
 export interface Filters {
+  frame: string[];
   category: string[];
   availability: string[];
   fulfillment: string[];
@@ -35,12 +44,13 @@ export interface Filters {
   priceMin?: number;
   priceMax?: number;
 }
-export const NO_FILTERS: Filters = { category: [], availability: [], fulfillment: [], artist: [] };
+export const NO_FILTERS: Filters = { frame: [], category: [], availability: [], fulfillment: [], artist: [] };
 
 type ListGroup = Exclude<FilterGroup, 'price'>;
 
 function valuesOf(p: Product, g: ListGroup): string[] {
   if (g === 'artist') return p.artist ? [p.artist] : [];
+  if (g === 'frame') return [...(canFloat(p) ? [FRAME_THAMES] : []), ...(canFrame(p) ? [FRAME_FRAMED] : [])];
   const cats = p.categories ?? [];
   if (g === 'availability') return cats.filter((c) => AVAILABILITY.includes(c));
   if (g === 'fulfillment') return cats.filter((c) => FULFILLMENT.includes(c));
@@ -64,6 +74,7 @@ export function filterOptions(products: Product[]): Record<ListGroup, { value: s
       .map((value) => ({ value, count: m.get(value)! }));
   const prices = products.map((p) => p.priceNum).filter((n): n is number => n != null);
   return {
+    frame: ordered(count('frame'), FRAMES),
     category: ordered(count('category'), CATEGORY_ORDER),
     availability: ordered(count('availability'), AVAILABILITY),
     fulfillment: ordered(count('fulfillment'), FULFILLMENT),
@@ -76,14 +87,14 @@ export function filterOptions(products: Product[]): Record<ListGroup, { value: s
 /** How many filters are on, leaving out groups Kiramika has hidden. */
 export function activeCount(f: Filters, hidden: string[] = []): number {
   let n = 0;
-  for (const g of ['category', 'availability', 'fulfillment', 'artist'] as const) if (!hidden.includes(g)) n += f[g].length;
+  for (const g of ['frame', 'category', 'availability', 'fulfillment', 'artist'] as const) if (!hidden.includes(g)) n += f[g].length;
   if (!hidden.includes('price') && (f.priceMin != null || f.priceMax != null)) n++;
   return n;
 }
 
 export function applyFilters(products: Product[], f: Filters, hidden: string[] = []): Product[] {
   return products.filter((p) => {
-    for (const g of ['category', 'availability', 'fulfillment', 'artist'] as const) {
+    for (const g of ['frame', 'category', 'availability', 'fulfillment', 'artist'] as const) {
       if (hidden.includes(g) || !f[g].length) continue;
       const have = valuesOf(p, g);
       if (!f[g].some((v) => have.includes(v))) return false;

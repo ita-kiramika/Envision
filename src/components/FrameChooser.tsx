@@ -1,3 +1,4 @@
+import { ConsultTip } from './ConsultTip';
 import { useState } from 'react';
 
 import type { Product } from '../lib/types';
@@ -118,6 +119,7 @@ export function FrameChooser({ product, aspect, wood, float = DEFAULT_FLOAT, onC
           </p>
         </>
       )}
+      <ConsultTip />
     </div>
   );
 }
