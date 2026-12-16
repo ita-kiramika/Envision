@@ -35,7 +35,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
   const needle = q.trim().toLowerCase();
   const shown = products
     .filter((p) => kind === 'all' || (p.kind ?? 'object') === kind)
-    .filter((p) => !framedOnly || canFloat(p, aspects[p.id]) || canFrame(p))
+    .filter((p) => !framedOnly || kind === 'object' || canFloat(p, aspects[p.id]) || canFrame(p))
     .filter((p) => !needle || `${p.name} ${p.artist}`.toLowerCase().includes(needle));
   const framable = products.filter((p) => canFloat(p, aspects[p.id]) || canFrame(p)).length;
   const hasWall = products.some((p) => p.kind === 'wall');
@@ -123,7 +123,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
           ))}
         </div>
       )}
-      {framable > 0 && (
+      {framable > 0 && kind !== 'object' && (
         <button className={`frame-filter${framedOnly ? ' on' : ''}`} aria-pressed={framedOnly} onClick={() => setFramedOnly((v) => !v)}>
           <FrameMark />
           {framedOnly ? `Showing pieces you can frame (${framable}). Show all` : `Show pieces you can frame (${framable})`}
