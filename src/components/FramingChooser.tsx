@@ -85,7 +85,7 @@ export function FramingChooser({ product, aspect, framing, onChange, compact }: 
           )}
           {f.mat && (
             <label className="framing-row mat-width">
-              <span className="framing-label">{f.float ? 'Space around' : 'Mat width'}</span>
+              <span className="framing-label">{f.float ? 'Space' : 'Mat width'}</span>
               <input
                 type="range"
                 min={f.float ? FLOAT_MIN : MAT_MIN}
