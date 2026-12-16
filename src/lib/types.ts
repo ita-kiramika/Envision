@@ -11,6 +11,8 @@ export interface Product {
   price?: string;
   /** Transparent cutout (webp/png), cropped tight to the piece. */
   cutout: string;
+  /** Store photo margin around the piece, as fractions of the cutout: left, top, right, bottom. The app trims it. */
+  inset?: [number, number, number, number];
   /** Small copy of the cutout (about 240 px) for the list of pieces. */
   thumb?: string;
   /** Cutout width / height, known before the image loads. */

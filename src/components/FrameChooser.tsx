@@ -69,7 +69,7 @@ export function FrameChooser({ product, aspect, wood, onChange, compact }: Props
           {(
             <p className="note small">
               {woodName(wood)} floating frame by Thames Workshop: ${price(wood)}, added to the piece's price. The canvas sits inside with a
-              small gap all around, so it looks like it floats.
+              1/4" gap all around, so it looks like it floats.
             </p>
           )}
         </>

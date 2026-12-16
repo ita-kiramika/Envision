@@ -16,7 +16,7 @@ import { ppiForPiece, type DepthMap } from './lib/depth';
 import { drawingInBrowser } from './lib/drawing';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
-import { AI_URL, fetchDepth, fetchProducts, fetchScene, removeMarked } from './lib/api';
+import { AI_URL, fetchDepth, fetchProducts, fetchScene, removeMarked, innerAspect, trimCutout } from './lib/api';
 import { composeRoom, removalMask } from './lib/roomDrawing';
 import { furnitureSurfaces, guessPpi, mainTop, withRiders, type Furniture, type RoomScene } from './lib/roomScene';
 import { arWay, openInRoom } from './lib/ar';
@@ -112,6 +112,14 @@ export default function App() {
       .then(async (list) => {
         const wanted = initialProductIds();
         setProducts([...list.filter((p) => wanted.includes(p.id)), ...list.filter((p) => !wanted.includes(p.id))]);
+        // Some store photos show wall around the piece: trim it so the piece (and any frame) is its true size.
+        const trims = list.filter((p) => p.inset);
+        if (trims.length) {
+          Promise.all(trims.map(async (p) => [p.id, await trimCutout(p.cutout, p.inset!, loadImage)] as const)).then((done) => {
+            const m = new Map(done);
+            setProducts((prev) => prev.map((p) => (m.has(p.id) ? { ...p, cutout: m.get(p.id)! } : p)));
+          });
+        }
         // Shapes come with the catalog, so the full cutouts load only for pieces placed in the photo.
         const a: Record<string, number> = {};
         for (const p of list) if (p.aspect) a[p.id] = p.aspect;
@@ -122,7 +130,7 @@ export default function App() {
           unknown.map(async (p) => {
             try {
               const img = await loadImage(p.cutout);
-              a[p.id] = img.naturalWidth / img.naturalHeight;
+              a[p.id] = innerAspect(img.naturalWidth / img.naturalHeight, p.inset)!;
             } catch {
               /* missing cutout: skip */
             }

@@ -113,6 +113,39 @@ interface ProductRow {
   dims_status: string | null;
   description: string | null;
   float_frame?: boolean | null;
+  cutout_inset?: number[] | null;
+}
+
+/** A usable margin: four fractions, each 0 to 0.4. */
+export function cleanInset(v: number[] | null | undefined): [number, number, number, number] | undefined {
+  if (!v || v.length !== 4) return undefined;
+  const n = v.map(Number);
+  if (n.some((x) => !(x >= 0 && x < 0.4)) || n.every((x) => x === 0)) return undefined;
+  return [n[0], n[1], n[2], n[3]];
+}
+
+/** Shape of the piece once the margin is trimmed. */
+export function innerAspect(aspect: number | undefined, inset?: [number, number, number, number]): number | undefined {
+  if (aspect == null || !inset) return aspect;
+  return (aspect * (1 - inset[0] - inset[2])) / (1 - inset[1] - inset[3]);
+}
+
+/** Cut the store photo margin off a cutout. Returns a local image address, or the original on failure. */
+export async function trimCutout(src: string, inset: [number, number, number, number], load: (s: string) => Promise<HTMLImageElement>): Promise<string> {
+  try {
+    const img = await load(src);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const x = Math.round(W * inset[0]), y = Math.round(H * inset[1]);
+    const w = Math.round(W * (1 - inset[0] - inset[2])), h = Math.round(H * (1 - inset[1] - inset[3]));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d')!.drawImage(img, x, y, w, h, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/webp', 0.92));
+    return blob ? URL.createObjectURL(blob) : src;
+  } catch {
+    return src;
+  }
 }
 
 /** Catalog from Supabase, falling back to the bundled list. */
@@ -120,7 +153,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,cutout_inset')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -134,7 +167,8 @@ export async function fetchProducts(): Promise<Product[]> {
         price: r.price ?? undefined,
         cutout: r.cutout_url,
         thumb: r.thumb_url ?? undefined,
-        aspect: r.cutout_aspect != null && Number(r.cutout_aspect) > 0 ? Number(r.cutout_aspect) : undefined,
+        aspect: innerAspect(r.cutout_aspect != null && Number(r.cutout_aspect) > 0 ? Number(r.cutout_aspect) : undefined, cleanInset(r.cutout_inset)),
+        inset: cleanInset(r.cutout_inset),
         url: r.product_url,
         kind: r.kind,
         sizeText: r.dims_text ?? undefined,

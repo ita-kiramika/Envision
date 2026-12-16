@@ -45,3 +45,15 @@ describe('floating frames', () => {
     expect(Math.min(...t.outer.map((q) => q[0]))).toBeLessThan(Math.min(...t.gap.map((q) => q[0])));
   });
 });
+
+import { cleanInset, innerAspect } from './api';
+describe('cutout margin', () => {
+  it('trims the shape and ignores bad values', () => {
+    expect(cleanInset([0.1, 0.1, 0.1, 0.1])).toEqual([0.1, 0.1, 0.1, 0.1]);
+    expect(cleanInset([0, 0, 0, 0])).toBeUndefined();
+    expect(cleanInset([0.5, 0, 0, 0])).toBeUndefined();
+    expect(cleanInset(null)).toBeUndefined();
+    expect(innerAspect(0.775833, [0.0957, 0.1008, 0.0937, 0.1175])).toBeCloseTo(0.8045, 3);
+    expect(innerAspect(0.8, undefined)).toBe(0.8);
+  });
+});
