@@ -39,6 +39,7 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     for (const [a, b] of grain.miters) shapes.push({ k: 'line', pts: [a, b], color: look.edge, width: pxPerIn * 0.025, alpha: 0.7 });
     shapes.push({ k: 'line', pts: outer, color: look.edge, width: pxPerIn * 0.06, closed: true });
     shapes.push({ k: 'fill', pts: gap, color: look.gap });
+    pieceShadow(shapes, ring, pxPerIn, float);
     return { outer, shapes };
   }
 
@@ -77,12 +78,7 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
       const t = Math.min(0.3 / mat, 0.4);
       shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 0, 0, t), color: '#000000', alpha: 0.09 });
       shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 3, 0, t * 0.6), color: '#000000', alpha: 0.04 });
-      const dx = pxPerIn * 0.08;
-      const dy = pxPerIn * 0.16;
-      const shift = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x + dx, y + dy]);
-      for (const [grow, alpha] of [[0.3, 0.035], [0.18, 0.05], [0.08, 0.07], [0, 0.09]] as const) {
-        shapes.push({ k: 'fill', pts: shift(ring(Math.min(grow, mat * 0.6))), color: '#000000', alpha });
-      }
+      pieceShadow(shapes, ring, pxPerIn, mat);
     } else if (f.mat) {
       const m = matLook(f.mat).color;
       const bevel = ring(0.14);
@@ -105,6 +101,21 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     return { outer, shapes };
   }
   return null;
+}
+
+/**
+ * A soft shadow under a piece that sits raised inside its frame, falling down and a little right.
+ * room is the space around the piece in inches, so the shadow never spills onto the frame.
+ */
+function pieceShadow(shapes: Shape[], ring: (inches: number) => Pt[], pxPerIn: number, room: number) {
+  // At least a pixel or two, so a narrow 1/8" float still shows depth on a small photo.
+  const dx = Math.min(pxPerIn * 0.06, Math.max(0.8, pxPerIn * room * 0.4));
+  const dy = Math.min(pxPerIn * 0.12, Math.max(1.5, pxPerIn * room * 0.8));
+  const blur = Math.max(room * 0.6, 1.5 / pxPerIn);
+  const shift = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x + dx, y + dy]);
+  for (const [grow, alpha] of [[0.3, 0.05], [0.18, 0.07], [0.08, 0.1], [0, 0.14]] as const) {
+    shapes.push({ k: 'fill', pts: shift(ring(Math.min(grow, blur))), color: '#000000', alpha });
+  }
 }
 
 /** The bounding box of a frame outline. */
