@@ -1,3 +1,4 @@
+import { canFloat, frameWords } from '../lib/floatFrame';
 import { useEffect } from 'react';
 import type { Product } from '../lib/types';
 import { track } from '../lib/track';
@@ -30,6 +31,11 @@ export function ProductDetails({ product: p, onClose, onAdd }: { product: Produc
           <p className="note">
             <b>Size:</b> {sizeLine(p)}
           </p>
+          {canFloat(p) && (
+            <p className="note">
+              <b>Floating frame:</b> you can try this piece in a pine, cherry, maple or walnut floating frame on your photo. {frameWords(p)}.
+            </p>
+          )}
           {p.description && <p className="desc">{p.description}</p>}
           <div className="row wrapgap">
             <a className="btn primary" href={shopLink(p.url, 'details')} target="_blank" rel="noopener" onClick={() => track('shop_clicked', p.id, { from: 'details' })}>

@@ -340,3 +340,19 @@ textarea { resize: vertical; }
 
 /* Keep the room in view while choosing what to take out and what to add. */
 @media (min-width: 861px) { .prep-stage { position: sticky; top: 12px; align-self: start; z-index: 2; } }
+
+/* Floating frame chooser (side card and the toolbar on the photo) */
+.frame-chooser { margin: 10px 0 12px; }
+.frame-chooser.compact { margin: 4px 2px 2px; padding-top: 6px; border-top: 1px solid var(--line); max-width: 340px; }
+.frame-toggle { display: inline-flex; align-items: center; gap: 8px; }
+.frame-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
+.frame-toggle.on { background: var(--tint); }
+.woods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px; }
+.wood { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; min-height: 64px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; font-size: 14px; line-height: 1.2; color: var(--ink); }
+.wood[aria-checked='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.wood small { color: var(--mute); font-size: 13px; }
+.wood .swatch { width: 26px; height: 18px; border-radius: 3px; border: 2px solid; }
+.frame-size { margin: 4px 0 0; color: var(--ink); }
+.frame-chooser.compact .note { font-size: 13.5px; }
+.tray small.frame-tag { color: var(--olive); }
+.shop li.frame-line { grid-template-columns: minmax(0, 1fr) auto; font-size: 14.5px; color: var(--mute); }

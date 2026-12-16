@@ -3,6 +3,7 @@ import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
 import { ppiForPiece, type DepthMap } from '../lib/depth';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
+import { canFloat, frameOutlines, GAP_COLOR, pieceInches, pointsAttr, wood as woodLook, type Wood } from '../lib/floatFrame';
 import { columnsBox, stripTransform, wallColumns } from '../lib/perspective';
 import { barPlace, cornerHandle, loupeBox, clampNudge, dragAngle, nudgeWords, resizeNudge } from '../lib/handles';
 import { PieceBar } from './PieceBar';
@@ -32,6 +33,7 @@ interface Props {
   onAngle?: (uid: string, deg: number) => void;
   onAutoAngle?: (uid: string) => Promise<number | undefined>;
   onRemove?: (uid: string) => void;
+  onFrame?: (uid: string, wood: Wood | undefined) => void;
   onDetails?: (productId: string) => void;
   /** Open a piece at true size in the phone's AR viewer (only on phones that can). */
   onInRoom?: (productId: string) => void;
@@ -85,8 +87,17 @@ export function Stage(p: Props) {
     const { w, h } = size;
     const wall = prod.kind === 'wall';
     const cols = wall && pl.angle ? wallColumns(p.room, pl.x, pl.y, w, h, pl.angle) : null;
-    const box = cols ? columnsBox(cols) : { x: pl.x - w / 2, y: wall ? pl.y - h / 2 : pl.y - h, w, h };
-    return { prod, w, h, wall, cols, box };
+    let box = cols ? columnsBox(cols) : { x: pl.x - w / 2, y: wall ? pl.y - h / 2 : pl.y - h, w, h };
+    const aspect = p.aspects[prod.id] ?? 0.6;
+    let frame: (ReturnType<typeof frameOutlines> & { wood: Wood; pxPerIn: number }) | null = null;
+    if (wall && pl.frame && canFloat(prod, aspect)) {
+      const pxPerIn = w / pieceInches(prod, aspect).w;
+      frame = { ...frameOutlines(p.room, pl.x, pl.y, w, h, pxPerIn, pl.angle), wood: pl.frame, pxPerIn };
+      const xs = frame.outer.map((q) => q[0]);
+      const ys = frame.outer.map((q) => q[1]);
+      box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    }
+    return { prod, w, h, wall, cols, box, frame };
   };
 
   const toImage = (e: React.PointerEvent) => {
@@ -248,8 +259,8 @@ export function Stage(p: Props) {
           .map((pl) => {
             const gm = geom(pl);
             if (!gm) return null;
-            const { prod, w, h, wall, cols, box } = gm;
-            const top = box.y;
+            const { prod, w, h, wall, cols, box, frame } = gm;
+            const top = frame ? pl.y - h / 2 : box.y;
             const on = p.selected === pl.uid;
             const ws = wall ? wallShadow(box.x + box.w / 2, box.y + box.h / 2, box.w, box.h) : null;
             const IH = 1000;
@@ -272,7 +283,13 @@ export function Stage(p: Props) {
                     <ellipse key={i} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={SHADOW_COLOR} opacity={s.opacity} filter="url(#kp-blur)" />
                   ))
                 )}
-                <rect className="halo" x={box.x - 6} y={top - 6} width={box.w + 12} height={box.h + 12} rx={8} />
+                <rect className="halo" x={box.x - 6} y={box.y - 6} width={box.w + 12} height={box.h + 12} rx={8} />
+                {frame && (
+                  <g className="float-frame" aria-hidden="true">
+                    <polygon points={pointsAttr(frame.outer)} fill={woodLook(frame.wood).face} stroke={woodLook(frame.wood).edge} strokeWidth={frame.pxPerIn * 0.06} strokeLinejoin="miter" />
+                    <polygon points={pointsAttr(frame.gap)} fill={GAP_COLOR} />
+                  </g>
+                )}
                 {cols ? (
                   <>
                     <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="transparent" />
@@ -370,6 +387,8 @@ export function Stage(p: Props) {
         onDetails={p.onDetails ? () => p.onDetails!(selGeom.prod.id) : undefined}
         onInRoom={p.onInRoom ? () => p.onInRoom!(selGeom.prod.id) : undefined}
         onRemove={p.onRemove ? () => p.onRemove!(sel.uid) : undefined}
+        onFrame={p.onFrame && canFloat(selGeom.prod, p.aspects[selGeom.prod.id]) ? (w) => p.onFrame!(sel.uid, w) : undefined}
+        aspect={p.aspects[selGeom.prod.id]}
         onClose={() => p.onSelect(null)}
       />
     )}

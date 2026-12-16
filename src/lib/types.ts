@@ -22,6 +22,8 @@ export interface Product {
   sizeText?: string;
   /** Short plain-text description from the listing. */
   description?: string;
+  /** Can be shown in a Thames Workshop floating frame (canvas or panel pieces; set in admin). */
+  floatFrame?: boolean;
 }
 
 /** A measurement the customer drew on their photo: a vertical span of known real height. */
@@ -45,6 +47,8 @@ export interface Placed {
   nudge: number;
   /** Wall pieces: how far the wall turns away from the camera, degrees (+ = right side farther). */
   angle?: number;
+  /** Wall pieces that offer it: shown in a floating frame of this wood. */
+  frame?: import('./floatFrame').Wood;
 }
 
 export interface RoomPhoto {

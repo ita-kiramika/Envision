@@ -27,6 +27,7 @@ import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/pl
 import { estimateWallAngle, photoGray } from './lib/perspective';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
+import { placedFramePrice, woodName, type Wood } from './lib/floatFrame';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'room' | 'place';
 // Circling and describing a change ('touchup') is optional, so it isn't a numbered step: it opens from a button.
@@ -162,9 +163,23 @@ export default function App() {
     () => [...new Set(placed.map((p) => p.productId))].map((id) => byId.get(id)!).filter(Boolean),
     [placed, byId],
   );
+  /** Floating frames on placed pieces, one line each. */
+  const frames = placed
+    .map((q) => {
+      const pr = byId.get(q.productId);
+      const price = placedFramePrice(q, pr, aspects[q.productId]);
+      return pr && q.frame && price != null ? { uid: q.uid, productId: pr.id, piece: pr.name, wood: q.frame, price } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x);
   const total = placedProducts.every((p) => parsePrice(p.price) != null)
-    ? placedProducts.reduce((s, p) => s + (parsePrice(p.price) ?? 0) * placed.filter((x) => x.productId === p.id).length, 0)
+    ? placedProducts.reduce((s, p) => s + (parsePrice(p.price) ?? 0) * placed.filter((x) => x.productId === p.id).length, 0) +
+      frames.reduce((s, f) => s + f.price, 0)
     : null;
+  /** What the consult request lists: a framed piece says which frame. */
+  const consultPieces = placedProducts.map((p) => {
+    const woods = [...new Set(frames.filter((f) => f.productId === p.id).map((f) => woodName(f.wood).toLowerCase()))];
+    return woods.length ? { ...p, name: `${p.name} (in a ${woods.join(' or ')} floating frame)` } : p;
+  });
 
   // The drawing is made from the first photo, so taking things out of the drawing never depends on
   // changes made to the photo itself. A photo whose size changed (rare) stays a photo.
@@ -327,6 +342,11 @@ export default function App() {
 
   const setNudge = (id: string, n: number) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, nudge: n } : p)));
   const setAngle = (id: string, a: number) => setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, angle: a } : p)));
+  const setFrame = (id: string, wood: Wood | undefined) => {
+    setPlaced((l) => l.map((p) => (p.uid === id ? { ...p, frame: wood } : p)));
+    const q = placed.find((p) => p.uid === id);
+    track('frame_chosen', q?.productId ?? null, { wood: wood ?? 'none' });
+  };
   const autoAngleFor = (id: string) => {
     const q = placed.find((p) => p.uid === id);
     return q ? autoAngle(id, q.x, q.y) : Promise.resolve(0);
@@ -594,6 +614,7 @@ export default function App() {
               onAngle={setAngle}
               onAutoAngle={autoAngleFor}
               onRemove={removePiece}
+              onFrame={setFrame}
               onDetails={(id) => {
                 setDetails(id);
                 track('details_opened', id, { from: 'photo' });
@@ -655,6 +676,7 @@ export default function App() {
                   onNudge={setNudge}
                   onAngle={setAngle}
                   onAutoAngle={autoAngleFor}
+                  onFrame={setFrame}
                   onDetails={(id) => {
                     setDetails(id);
                     track('details_opened', id, { from: 'list' });
@@ -676,8 +698,15 @@ export default function App() {
                           </a>
                         </li>
                       ))}
+                      {frames.map((f) => (
+                        <li key={f.uid} className="frame-line">
+                          <span>{woodName(f.wood)} floating frame for {f.piece}</span>
+                          <span className="price">${f.price}</span>
+                        </li>
+                      ))}
                     </ul>
-                    {total != null && placedProducts.length > 1 && (
+                    {frames.length > 0 && <p className="note small">Ask us for the frame when you order, or in a live consult.</p>}
+                    {total != null && (placedProducts.length > 1 || frames.length > 0) && (
                       <p className="total">
                         Together: <b>${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
                       </p>
@@ -745,7 +774,7 @@ export default function App() {
         />
       )}
       {consultOpen && (
-        <ConsultForm pieces={placedProducts} editRequests={areas.map((a, i) => `Area ${i + 1}: ${a.note.trim() || 'Remove it'}`).join('\n')} getImage={arrangementBlob} onClose={() => setConsultOpen(false)} />
+        <ConsultForm pieces={consultPieces} editRequests={areas.map((a, i) => `Area ${i + 1}: ${a.note.trim() || 'Remove it'}`).join('\n')} getImage={arrangementBlob} onClose={() => setConsultOpen(false)} />
       )}
       {detailProduct && (
         <ProductDetails

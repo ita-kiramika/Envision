@@ -4,6 +4,8 @@ import { sizeLine } from './ProductDetails';
 import { sizeLabel } from '../lib/scale';
 import { track } from '../lib/track';
 import { shopLink } from '../lib/shopLink';
+import { canFloat, type Wood } from '../lib/floatFrame';
+import { FrameChooser } from './FrameChooser';
 
 interface Props {
   products: Product[];
@@ -15,10 +17,11 @@ interface Props {
   onDetails: (productId: string) => void;
   onAngle: (uid: string, deg: number) => void;
   onAutoAngle: (uid: string) => Promise<number | undefined>;
+  onFrame: (uid: string, wood: Wood | undefined) => void;
   aspects?: Record<string, number>;
 }
 
-export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, aspects = {} }: Props) {
+export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, aspects = {} }: Props) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const [angleNote, setAngleNote] = useState('');
@@ -57,6 +60,9 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
               Remove from photo
             </button>
           </div>
+          {canFloat(selProduct, aspects[selProduct.id]) && (
+            <FrameChooser product={selProduct} aspect={aspects[selProduct.id]} wood={sel.frame} onChange={(w) => onFrame(sel.uid, w)} />
+          )}
           <label className="field">
             <span>
               Size fine-tune: {sel.nudge > 0 ? '+' : ''}
@@ -119,6 +125,7 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
                 <small>
                   {p.artist} · {sizeLabel(p, aspects[p.id])}{p.price ? ` · ${p.price}` : ''}
                 </small>
+                {canFloat(p, aspects[p.id]) && <small className="frame-tag">Floating frame available</small>}
                 <button className="link tight" onClick={() => onDetails(p.id)}>
                   Details
                 </button>

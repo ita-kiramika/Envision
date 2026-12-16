@@ -112,6 +112,7 @@ interface ProductRow {
   dims_text: string | null;
   dims_status: string | null;
   description: string | null;
+  float_frame?: boolean | null;
 }
 
 /** Catalog from Supabase, falling back to the bundled list. */
@@ -119,7 +120,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -138,6 +139,7 @@ export async function fetchProducts(): Promise<Product[]> {
         kind: r.kind,
         sizeText: r.dims_text ?? undefined,
         description: r.description ?? undefined,
+        floatFrame: r.float_frame === true,
       }));
     }
   }

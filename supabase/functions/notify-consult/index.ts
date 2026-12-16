@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       from: Deno.env.get("CONSULT_FROM") ?? "Kiramika Envision <envision@kiramika.com>",
-      to: (Deno.env.get("CONSULT_TO") ?? "info@kiramika.com").split(","),
+      to: (Deno.env.get("CONSULT_TO") ?? "ita@kiramika.com").split(","),
       reply_to: r.email,
       subject: `Consult request: ${r.name}`,
       html,

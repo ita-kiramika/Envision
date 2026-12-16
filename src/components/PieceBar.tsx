@@ -1,5 +1,7 @@
 import { forwardRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Placed, Product } from '../lib/types';
+import type { Wood } from '../lib/floatFrame';
+import { FrameChooser } from './FrameChooser';
 
 interface Props {
   style: CSSProperties;
@@ -13,6 +15,9 @@ interface Props {
   /** Phones with AR: see the piece at true size in the real room. */
   onInRoom?: () => void;
   onRemove?: () => void;
+  /** Pieces that offer a floating frame. */
+  onFrame?: (w: Wood | undefined) => void;
+  aspect?: number;
   onClose: () => void;
 }
 
@@ -76,6 +81,7 @@ export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, r
           </Tool>
         )}
       </div>
+      {p.onFrame && <FrameChooser compact product={p.product} aspect={p.aspect} wood={p.placed.frame} onChange={p.onFrame} />}
     </div>
   );
 });

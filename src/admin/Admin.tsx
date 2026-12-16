@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient, type Session } from '@supabase/supabase-js';
+import { FloatFrames } from './FloatFrames';
 import { SizeReview } from './SizeReview';
 import { FixPicture, type FixRow } from './FixPicture';
 import { PieceTypes } from './PieceTypes';
@@ -462,7 +463,7 @@ export function Admin() {
                 Piece images{typeWaiting ? ` (${typeWaiting} new)` : ''}
               </button>
               <button aria-pressed={tab === 'sizes'} onClick={() => setTab('sizes')}>
-                Piece sizes
+                Sizes and frames
               </button>
             </div>
             <div className="seg3 range" role="group" aria-label="Date range">
@@ -541,7 +542,10 @@ export function Admin() {
               <PieceImages />
             </>
           ) : tab === 'sizes' ? (
-            <SizeReview db={db} />
+            <>
+              <SizeReview db={db} />
+              <FloatFrames db={db} />
+            </>
           ) : stats.consults.length ? (
             <ul className="consults">
               {stats.consults.map((c) => (
