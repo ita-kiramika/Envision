@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { KiramikaMark } from '../components/KiramikaMark';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { FloatFrames } from './FloatFrames';
 import { SizeReview } from './SizeReview';
@@ -433,7 +434,7 @@ export function Admin() {
     <div className="app admin">
       <header className="top">
         <a className="brand" href="../">
-          <img src="../brand/kiramika-leaf.png" alt="" width={44} height={44} />
+          <KiramikaMark />
           <span>KIRAMIKA</span>
         </a>
         {session && (

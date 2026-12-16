@@ -31,6 +31,16 @@ h1, h2 { font-family: var(--head); font-weight: 400; text-transform: uppercase; 
 .top { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--olive-dark); }
 .brand img { width: 44px; height: 44px; object-fit: contain; }
+/* Kiramika mark: the swirl spins in on load and turns again on hover */
+.kr-mark { display: block; overflow: visible; }
+.kr-mark path { fill: #506f27; }
+.kr-swirl { transform-box: view-box; transform-origin: 66.8px 145.7px; animation: kr-swirl-in 1.5s cubic-bezier(.2, .75, .25, 1.1) .15s both; }
+.kr-leaf { transform-box: view-box; transform-origin: 70px 215px; animation: kr-sway 1.6s ease-in-out .5s both; }
+.brand:hover .kr-swirl, .brand:focus-visible .kr-swirl { animation: kr-spin 1s cubic-bezier(.3, .1, .2, 1) both; }
+@keyframes kr-swirl-in { from { transform: rotate(-600deg) scale(.2); opacity: 0; } 60% { opacity: 1; } to { transform: none; } }
+@keyframes kr-spin { from { transform: rotate(0); } 55% { transform: rotate(-380deg) scale(1.12); } to { transform: rotate(-360deg); } }
+@keyframes kr-sway { 0%, 100% { transform: none; } 30% { transform: rotate(-4deg); } 65% { transform: rotate(2.5deg); } }
+@media (prefers-reduced-motion: reduce) { .kr-swirl, .kr-leaf, .brand:hover .kr-swirl, .brand:focus-visible .kr-swirl { animation: none; } }
 .brand span { font-family: var(--head); font-size: 20px; letter-spacing: 0.14em; }
 .top-links { display: flex; gap: 22px; }
 .top-links a { color: var(--brown); text-decoration: none; font-size: 15px; }
@@ -182,7 +192,7 @@ textarea { resize: vertical; }
 @media (max-width: 600px) {
   .app { padding: 0 10px 32px; }
   .top { padding: 10px 0; margin-bottom: 14px; }
-  .brand img { width: 36px; height: 36px; }
+  .brand img, .brand .kr-mark { width: 36px; height: 36px; }
   .brand span { font-size: 17px; }
   .top-links { gap: 14px; }
   .intro p { font-size: 16.5px; }

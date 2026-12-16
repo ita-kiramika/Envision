@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { KiramikaMark } from './components/KiramikaMark';
 import type { Calibration, Placed, Product, RoomPhoto } from './lib/types';
 import { Stage } from './components/Stage';
 import { Uploader } from './components/Uploader';
@@ -58,7 +59,6 @@ const DRAWING_ON = (() => {
   }
 })();
 const roomName = () => `My room, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
-const LOGO_FALLBACK = 'https://static.wixstatic.com/media/bbfa42_64b63bde59744a53b78af9cc38e30f54~mv2.png/v1/fit/w_192,h_192,q_90/logo.png';
 
 function parsePrice(s?: string) {
   const n = s ? parseFloat(s.replace(/[^0-9.]/g, '')) : NaN;
@@ -472,16 +472,7 @@ export default function App() {
     <div className="app">
       <header className="top">
         <a className="brand" href="https://www.kiramika.com" aria-label="Kiramika home">
-          <img
-            src="brand/kiramika-leaf.png"
-            alt=""
-            width={44}
-            height={44}
-            onError={(e) => {
-              const img = e.currentTarget;
-              if (img.src !== LOGO_FALLBACK) img.src = LOGO_FALLBACK;
-            }}
-          />
+          <KiramikaMark />
           <span>KIRAMIKA</span>
         </a>
         <nav className="top-links">
