@@ -25,7 +25,7 @@ Lives at **https://envision.kiramika.com**, separate from the Wix site so the st
 2. **Touch up.** Brighten and clean up runs in the browser. Removing objects sends the photo and the brushed mask to the Space, which returns the edited photo and keeps nothing. Without `VITE_AI_URL` the Remove tool is hidden.
 3. **Scale.** One line over something of known height. An optional second line handles depth. See `src/lib/scale.ts`.
 4. **Choose pieces.** Catalog from the Supabase `products` table (falls back to `public/products/products.json`). Pieces sit at true size with soft shadows.
-5. **Save or consult.** Save renders a JPEG. A consult request uploads the arranged photo to the private `consult-images` bucket, inserts a row in `consult_requests`, and calls `notify-consult`, which emails info@kiramika.com. Customers can submit but never read requests (row-level security). Nothing is sent to the customer automatically.
+5. **Save or consult.** Save renders a JPEG. A consult request uploads the arranged photo to the private `consult-images` bucket, inserts a row in `consult_requests`, and calls `notify-consult`, which emails ita@kiramika.com. Customers can submit but never read requests (row-level security). Nothing is sent to the customer automatically.
 
 ## Run it
 
@@ -50,7 +50,7 @@ pytest -q
 - **Site:** every push to `main` runs `.github/workflows/deploy-site.yml` (tests, build, publish to GitHub Pages). In the repo: Settings > Pages > Source: GitHub Actions; custom domain `envision.kiramika.com`; Enforce HTTPS. `public/CNAME` holds the domain.
 - **DNS:** `envision` CNAME to `<github-username>.github.io`.
 - **Photo tool:** create a Docker Space on Hugging Face (free CPU). Add repo secret `HF_TOKEN` (write) and repo variable `HF_SPACE` (`owner/space-name`). Pushes that touch `server/` deploy it. Then set `VITE_AI_URL` in `.env.production` to the Space URL.
-- **Email:** create a Resend account, verify `kiramika.com` (DNS records), then set the Edge Function secret `RESEND_API_KEY` in Supabase. Optional secrets: `CONSULT_TO` (default info@kiramika.com), `CONSULT_FROM`.
+- **Email:** create a Resend account, verify `kiramika.com` (DNS records), then set the Edge Function secret `RESEND_API_KEY` in Supabase. Optional secrets: `CONSULT_TO` (default ita@kiramika.com), `CONSULT_FROM`.
 - **Viewing requests:** Supabase dashboard > Table editor > `consult_requests` (photos in Storage > `consult-images`). Update `status` as you go.
 - **Free tier note:** Supabase pauses a free project after a week with no traffic; the Space sleeps after 48 hours idle and takes about a minute to wake.
 
