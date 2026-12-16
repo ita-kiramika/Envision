@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SHIPPING_NOTE } from './lib/shipping';
 import { KiramikaMark } from './components/KiramikaMark';
 import type { Calibration, Placed, Product, RoomPhoto } from './lib/types';
 import { Stage } from './components/Stage';
@@ -724,6 +725,7 @@ export default function App() {
                         Together: <b>${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
                       </p>
                     )}
+                    <p className="note small ship-note">{SHIPPING_NOTE}</p>
                   </div>
                 )}
 

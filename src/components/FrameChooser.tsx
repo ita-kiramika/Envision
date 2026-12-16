@@ -1,4 +1,5 @@
 import { useState } from 'react';
+
 import type { Product } from '../lib/types';
 import { DEFAULT_FLOAT, DEFAULT_WOOD, FLOATS, THAMES_URL, WOODS, canvasInches, floatLabel, framePrice, frameWords, woodName, type Wood } from '../lib/floatFrame';
 
@@ -95,7 +96,7 @@ export function FrameChooser({ product, aspect, wood, float = DEFAULT_FLOAT, onC
           <p className="note small frame-size">{frameWords(product, aspect, float)}.</p>
           <p className="note small">
             {woodName(wood)} floating frame by Thames Workshop: ${price(wood)}, added to the piece's price. Their frames are 3/8" thick, and the
-            piece sits inside with a {floatLabel(float)} space all around, so it looks like it floats. Order it through a live consult.
+            piece sits inside with a {floatLabel(float)} space all around, so it looks like it floats. Order it through a live consult. Shipping isn't included: pick up free in NYC, or choose our cheaper local delivery.
           </p>
         </>
       )}

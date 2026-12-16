@@ -153,6 +153,8 @@ textarea { resize: vertical; }
 .shop li:first-child { border-top: 0; }
 .price { color: var(--brown); }
 .total { margin: 10px 0 0; text-align: right; font-size: 15.5px; }
+.ship-note { margin: 6px 0 0; }
+.total + .ship-note { text-align: right; }
 
 /* saved rooms */
 .saved-rooms { margin-top: 18px; }

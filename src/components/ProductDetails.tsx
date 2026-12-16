@@ -1,4 +1,5 @@
 import { canFloat, frameWords } from '../lib/floatFrame';
+import { SHIPPING_NOTE } from '../lib/shipping';
 import { ThamesCredit } from './FrameChooser';
 import { useEffect } from 'react';
 import type { Product } from '../lib/types';
@@ -28,7 +29,12 @@ export function ProductDetails({ product: p, onClose, onAdd, placedOnce }: { pro
         <div>
           <p className="eyebrow">{p.artist}</p>
           <h2 id="pd-title">{p.name}</h2>
-          {p.price && <p className="price">{p.price}</p>}
+          {p.price && (
+            <>
+              <p className="price">{p.price}</p>
+              <p className="note small ship-note">{SHIPPING_NOTE}</p>
+            </>
+          )}
           <p className="note">
             <b>Size:</b> {sizeLine(p)}
           </p>

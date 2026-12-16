@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { SHIPPING_NOTE } from '../lib/shipping';
 import type { Product } from '../lib/types';
 import { track } from '../lib/track';
 import { shopLink } from '../lib/shopLink';
@@ -57,6 +58,7 @@ export function SavedNudge({ picture, how, pieces, total, onConsult, onClose }: 
             Together: <b>${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
           </p>
         )}
+        <p className="note small ship-note">{SHIPPING_NOTE}</p>
 
         <div className="consult-nudge">
           <p>
