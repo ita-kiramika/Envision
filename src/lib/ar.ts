@@ -4,7 +4,7 @@ import { isFlat, realSize } from './scale';
 /** How this phone can show a piece in the room: AR Quick Look (iPhone, iPad) or Scene Viewer (Android). */
 export type ArWay = 'quicklook' | 'sceneviewer';
 
-export function arWay(ua = navigator.userAgent, doc: Document = document, search = location.search): ArWay | null {
+export function arWay(ua = navigator.userAgent, doc: Document = document, search = typeof location === 'undefined' ? '' : location.search): ArWay | null {
   // ?ar=test shows the AR buttons on a computer, to check the layout (tapping downloads the iPhone file).
   if (new URLSearchParams(search).get('ar') === 'test') return 'quicklook';
   const a = doc.createElement('a');
