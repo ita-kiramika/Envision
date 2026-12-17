@@ -27,6 +27,7 @@ import { furnitureSurfaces, guessPpi, mainTop, withRiders, type Furniture, type 
 import { arWay, openInRoom } from './lib/ar';
 import { shopLink } from './lib/shopLink';
 import { SavedNudge } from './components/SavedNudge';
+import { CartIcon, CartWindow } from './components/CartWindow';
 import { labeled, pieceSizePx, ppiAt } from './lib/scale';
 import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/placement';
 import { estimateWallAngle, photoGray } from './lib/perspective';
@@ -88,6 +89,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [consultOpen, setConsultOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
   useEffect(() => {
     const open = () => setConsultOpen(true);
     window.addEventListener(CONSULT_EVENT, open);
@@ -206,6 +208,57 @@ export default function App() {
     ? placedProducts.reduce((s, p) => s + (parsePrice(p.price) ?? 0) * placed.filter((x) => x.productId === p.id).length, 0) +
       frames.reduce((s, f) => s + f.price, 0)
     : null;
+  /** The pieces in the photo with their prices and frames: in the side panel and in the cart window. */
+  const cartBody = (from: string) => (
+    <>
+      <ul>
+        {placedProducts.map((p) => (
+          <li key={p.id}>
+            <button className="link tight left" onClick={() => { setDetails(p.id); track('details_opened', p.id, { from }); }}>
+              {p.name}
+            </button>
+            <span className="price">{p.price ?? ''}</span>
+            <a className="btn small primary" href={shopLink(p.url, from)} target="_blank" rel="noopener" onClick={() => track('shop_clicked', p.id, { from })}>
+              Shop
+            </a>
+          </li>
+        ))}
+        {frames.map((f) => (
+          <li key={f.uid} className="frame-line">
+            <span>{woodName(f.wood)} floating frame by Thames Workshop ({floatLabel(f.float)} float) for {f.piece}</span>
+            <span className="price">${f.price}</span>
+          </li>
+        ))}
+      </ul>
+      {framings.length > 0 && (
+        <ul className="framing-lines">
+          {framings.map((f) => (
+            <li key={f.uid} className="frame-line">
+              <span>{framingLabel(f.framing)} for {f.piece}</span>
+              <span className="price">At consult</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(frames.length > 0 || framings.length > 0) && (
+        <p className="note small">
+          Frames are ordered through a live consult{framings.length > 0 ? ", where we'll recommend a frame and mat" : ''}.{' '}
+          <button className="link tight" onClick={() => { setCartOpen(false); setConsultOpen(true); track('consult_opened', null, { from: 'frame note' }); }}>
+            Request one
+          </button>{' '}
+          and we'll include your frame choice.
+        </p>
+      )}
+      {total != null && (placedProducts.length > 1 || frames.length > 0) && (
+        <p className="total">
+          Together: <b>${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
+        </p>
+      )}
+      <p className="note small ship-note">{SHIPPING_NOTE}</p>
+    </>
+  );
+  const pieceCount = placed.length;
+  const totalWords = total != null ? `$${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '';
   /** What the consult request lists: a framed piece says which frame. */
   const consultPieces = placedProducts.map((p) => {
     const choices = [...new Set(frames.filter((f) => f.productId === p.id).map((f) => `${woodName(f.wood).toLowerCase()} with a ${floatLabel(f.float)} float`))];
@@ -731,6 +784,20 @@ export default function App() {
               />
             ) : (
               <>
+                {pieceCount > 0 && (
+                  <button className="cart-bar" onClick={() => setCartOpen(true)} aria-haspopup="dialog">
+                    <CartIcon />
+                    <span className="cart-words">
+                      <b>Your pieces</b>
+                      <span>
+                        {pieceCount} {pieceCount === 1 ? 'piece' : 'pieces'}
+                        {frames.length > 0 ? ` and ${frames.length} ${frames.length === 1 ? 'frame' : 'frames'}` : ''}
+                      </span>
+                    </span>
+                    {totalWords && <span className="cart-total">{totalWords}</span>}
+                    <span className="cart-go">View and shop</span>
+                  </button>
+                )}
                 <ProductTray
                   products={products}
                   aspects={aspects}
@@ -754,50 +821,7 @@ export default function App() {
                 {placedProducts.length > 0 && (
                   <div className="card shop">
                     <h2>Shop these pieces</h2>
-                    <ul>
-                      {placedProducts.map((p) => (
-                        <li key={p.id}>
-                          <button className="link tight left" onClick={() => { setDetails(p.id); track('details_opened', p.id, { from: 'shop panel' }); }}>
-                            {p.name}
-                          </button>
-                          <span className="price">{p.price ?? ''}</span>
-                          <a className="btn small primary" href={shopLink(p.url, 'shop panel')} target="_blank" rel="noopener" onClick={() => track('shop_clicked', p.id, { from: 'shop panel' })}>
-                            Shop
-                          </a>
-                        </li>
-                      ))}
-                      {frames.map((f) => (
-                        <li key={f.uid} className="frame-line">
-                          <span>{woodName(f.wood)} floating frame by Thames Workshop ({floatLabel(f.float)} float) for {f.piece}</span>
-                          <span className="price">${f.price}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {framings.length > 0 && (
-                      <ul className="framing-lines">
-                        {framings.map((f) => (
-                          <li key={f.uid} className="frame-line">
-                            <span>{framingLabel(f.framing)} for {f.piece}</span>
-                            <span className="price">At consult</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {(frames.length > 0 || framings.length > 0) && (
-                      <p className="note small">
-                        Frames are ordered through a live consult{framings.length > 0 ? ", where we'll recommend a frame and mat" : ''}.{' '}
-                        <button className="link tight" onClick={() => { setConsultOpen(true); track('consult_opened', null, { from: 'frame note' }); }}>
-                          Request one
-                        </button>{' '}
-                        and we'll include your frame choice.
-                      </p>
-                    )}
-                    {total != null && (placedProducts.length > 1 || frames.length > 0) && (
-                      <p className="total">
-                        Together: <b>${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
-                      </p>
-                    )}
-                    <p className="note small ship-note">{SHIPPING_NOTE}</p>
+                    {cartBody('shop panel')}
                   </div>
                 )}
 
@@ -835,6 +859,18 @@ export default function App() {
           </aside>
           {step === 'place' && (
             <div className="dock" role="group" aria-label="Keep this look">
+              {pieceCount > 0 && (
+                <button
+                  className="btn dock-cart"
+                  onClick={() => setCartOpen(true)}
+                  aria-haspopup="dialog"
+                  aria-label={`Your pieces: ${pieceCount} ${pieceCount === 1 ? 'piece' : 'pieces'}${totalWords ? `, ${totalWords}` : ''}. View and shop`}
+                >
+                  <CartIcon />
+                  <span className="dock-count">{pieceCount}</span>
+                  {totalWords && <span className="dock-total">{totalWords}</span>}
+                </button>
+              )}
               <button className="btn primary" disabled={!placed.length || saving} onClick={savePicture}>
                 {saving ? 'Saving…' : 'Save picture'}
               </button>
@@ -859,6 +895,19 @@ export default function App() {
           }}
           onClose={() => setAfterSave(null)}
         />
+      )}
+      {cartOpen && pieceCount > 0 && (
+        <CartWindow onClose={() => setCartOpen(false)}>
+          <div className="shop">{cartBody('cart')}</div>
+          <div className="row wrapgap cart-actions">
+            <button className="btn" onClick={() => { setCartOpen(false); setConsultOpen(true); track('consult_opened', null, { from: 'cart' }); }}>
+              Request a live consult
+            </button>
+            <button className="link" onClick={() => setCartOpen(false)}>
+              Keep arranging
+            </button>
+          </div>
+        </CartWindow>
       )}
       {consultOpen && (
         <ConsultForm pieces={consultPieces} editRequests={areas.map((a, i) => `Area ${i + 1}: ${a.note.trim() || 'Remove it'}`).join('\n')} getImage={arrangementBlob} onClose={() => setConsultOpen(false)} />

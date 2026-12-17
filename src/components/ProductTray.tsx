@@ -75,12 +75,6 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
               Remove from photo
             </button>
           </div>
-          {canFloat(selProduct, aspects[selProduct.id]) && (
-            <FrameChooser product={selProduct} aspect={aspects[selProduct.id]} wood={sel.frame} float={sel.float} onChange={(w, f) => onFrame(sel.uid, w, f)} onCloseup={onCloseup && sel.frame ? () => onCloseup(sel.uid) : undefined} />
-          )}
-          {canFrame(selProduct) && (
-            <FramingChooser product={selProduct} aspect={aspects[selProduct.id]} framing={sel.framing} onChange={(f) => onFraming(sel.uid, f)} onCloseup={onCloseup && sel.framing ? () => onCloseup(sel.uid) : undefined} />
-          )}
           <label className="field">
             <span>
               Size fine-tune: {sel.nudge > 0 ? '+' : ''}
@@ -113,6 +107,12 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
               </div>
               {angleNote && <p className="note small">{angleNote}</p>}
             </>
+          )}
+          {canFloat(selProduct, aspects[selProduct.id]) && (
+            <FrameChooser product={selProduct} aspect={aspects[selProduct.id]} wood={sel.frame} float={sel.float} onChange={(w, f) => onFrame(sel.uid, w, f)} onCloseup={onCloseup && sel.frame ? () => onCloseup(sel.uid) : undefined} />
+          )}
+          {canFrame(selProduct) && (
+            <FramingChooser product={selProduct} aspect={aspects[selProduct.id]} framing={sel.framing} onChange={(f) => onFraming(sel.uid, f)} onCloseup={onCloseup && sel.framing ? () => onCloseup(sel.uid) : undefined} />
           )}
         </div>
       )}
