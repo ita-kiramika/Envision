@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Size guess check</title>
+<style>body{font:14px system-ui;margin:20px}pre{white-space:pre-wrap;word-break:break-all}</style>
+</head>
+<body>
+<h1>Size guess check</h1>
+<p>For testing the photo size guess. Pick a photo; nothing is saved.</p>
+<input type="file" accept="image/*" id="f" aria-label="Photo">
+<pre id="out"></pre>
+<script>
+const AI = 'https://ita-kiramika-kiramika-envision.hf.space';
+document.getElementById('f').onchange = async (e) => {
+  const file = e.target.files[0];
+  const out = document.getElementById('out');
+  if (!file) return;
+  out.textContent = 'Working…';
+  const img = await createImageBitmap(file);
+  const fd = new FormData();
+  fd.append('photo', file, 'room.jpg');
+  try {
+    const r = await fetch(AI + '/api/size', { method: 'POST', body: fd });
+    const j = await r.json();
+    out.textContent = 'PHOTO ' + img.width + ' ' + img.height + '\nGRID ' + j.w + ' ' + j.h + '\nMETRES ' + (j.metres || []).join(' ');
+  } catch (err) {
+    out.textContent = 'Failed: ' + err;
+  }
+};
+</script>
+</body>
+</html>
