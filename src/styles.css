@@ -523,13 +523,13 @@ html.stage-full-on .dock { display: none; }
 
 /* Cart: a bar at the top of the side panel on computers, a button in the bottom bar on phones, and a window with the list */
 .cart-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.cart-bar { position: sticky; top: 8px; z-index: 2; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 1px solid #8a9a62; border-radius: 10px; background: #f2f4ea; color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 4px 14px rgba(60, 44, 25, 0.1); }
+.cart-bar { position: sticky; top: 8px; z-index: 2; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid #8a9a62; border-radius: 10px; background: #f2f4ea; color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 4px 14px rgba(60, 44, 25, 0.1); }
 .cart-bar:hover, .cart-bar:focus-visible { background: #e8ecda; }
 .cart-bar .cart-icon { color: #3f5222; }
-.cart-words { display: grid; min-width: 0; line-height: 1.25; }
+.cart-words { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
 .cart-words b { font-weight: 600; }
 .cart-words span { color: var(--mute); font-size: 14.5px; }
-.cart-total { margin-left: auto; font-weight: 600; font-size: 17px; }
+.cart-total { font-weight: 600; font-size: 17px; white-space: nowrap; }
 .cart-go { padding: 6px 12px; border-radius: 999px; background: var(--btn); color: #fff; font-size: 14px; white-space: nowrap; }
 .modal-card.cart-window { width: min(560px, 100%); }
 .modal-card.cart-window:focus { outline: none; }

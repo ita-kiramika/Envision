@@ -795,7 +795,7 @@ export default function App() {
                       </span>
                     </span>
                     {totalWords && <span className="cart-total">{totalWords}</span>}
-                    <span className="cart-go">View and shop</span>
+                    <span className="cart-go">View</span>
                   </button>
                 )}
                 <ProductTray
