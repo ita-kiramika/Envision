@@ -567,3 +567,8 @@ html.stage-full-on .dock { display: none; }
 .ar-start { border-color: #8a9a5b; background: #f2f4ea; }
 .ar-start .ar-tray { margin-top: 12px; }
 .ar-start .ar-tray .tray { max-height: 60vh; }
+
+/* Sizes guessed from the photo (?autosize=1, being tested) */
+.callout.guess { border-color: #556b2f; background: #f2f4ea; }
+.callout.guess .btn { margin-top: 8px; }
+.guess-line { margin: 4px 0 8px; }

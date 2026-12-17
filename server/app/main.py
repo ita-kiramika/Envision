@@ -7,6 +7,7 @@ POST /api/edit           photo + one mask per circled area + a note for each -> 
 POST /api/remove         photo + brushed mask -> photo with those things erased (JPEG)
 POST /api/cutout         {"image_url": store photo} -> transparent WEBP cutout (used by the catalog sync)
 POST /api/depth          photo -> small map of how far each part is from the camera (binary, see depth.pack)
+POST /api/size           photo -> a guess at true size (pixels per inch) across the photo, with no measuring
 POST /api/enhance        photo -> cleaned-up photo (JPEG). The web app brightens in the
                          browser; this server version is kept for future use.
 GET  /api/health
@@ -30,7 +31,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from pydantic import BaseModel
 
-from . import ar, cutout, depth, generative, imaging, scene
+from . import ar, cutout, depth, generative, imaging, scene, size
 
 MAX_UPLOAD = 15 * 1024 * 1024
 MAX_SIDE = 2400
@@ -42,6 +43,7 @@ if os.environ.get("WARM_UP") == "1":  # set in the Space; tests skip it
     threading.Thread(target=cutout.warm_up, daemon=True).start()
     threading.Thread(target=depth.warm_up, daemon=True).start()
     threading.Thread(target=scene.warm_up, daemon=True).start()
+    threading.Thread(target=size.warm_up, daemon=True).start()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "https://envision.kiramika.com,http://localhost:5173,http://localhost:4173").split(",")],
@@ -105,6 +107,17 @@ async def depth_map(request: Request, photo: UploadFile = File(...)):
     except Exception:  # noqa: BLE001 - model missing or download failed; the app keeps its usual sizing
         raise HTTPException(503, "Depth isn't available right now.")
     return Response(depth.pack(d), media_type="application/octet-stream", headers={"cache-control": "no-store"})
+
+
+@app.post("/api/size")
+async def size_guess(request: Request, photo: UploadFile = File(...)):
+    """True size guessed from the photo alone (see size.py), so people can skip measuring."""
+    _limit(request)
+    rgb = _fit(cv2.cvtColor(await _read_image(photo), cv2.COLOR_BGR2RGB))
+    try:
+        return await run_in_threadpool(size.estimate, rgb)
+    except Exception:  # noqa: BLE001 - model missing or download failed; the app asks for a measurement instead
+        raise HTTPException(503, "We can't guess sizes right now.")
 
 
 @app.post("/api/scene")

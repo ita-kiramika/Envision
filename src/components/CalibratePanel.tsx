@@ -14,7 +14,13 @@ interface Props {
   onSelect: (i: number | null) => void;
   onChange: (c: Calibration[]) => void;
   onDone: () => void;
+  /** Inches for a line, guessed from the photo. Set once the guess is in, so measuring is optional. */
+  guessInches?: (c: Calibration) => number | null;
+  /** The photo guess is on its way. */
+  guessing?: boolean;
 }
+
+const about = (n: number) => (n >= 30 ? `${Math.round(n)}` : `${Math.round(n * 2) / 2}`);
 
 /** "What will you measure?" Big things first, since they give truer sizes. */
 function Pick({ onPick }: { onPick: (r: Ref | null) => void }) {
@@ -36,9 +42,11 @@ function Pick({ onPick }: { onPick: (r: Ref | null) => void }) {
  * Step 3. Say what you'll measure (a door is best), then draw it. Every line's height
  * stays editable, so picking the wrong thing is never a dead end.
  */
-export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect, onChange, onDone, doneLabel }: Props) {
+export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect, onChange, onDone, doneLabel, guessInches, guessing }: Props) {
   const cur = active != null ? calibrations[active] : null;
   const ready = labeled(calibrations).length > 0;
+  const useGuess = !!guessInches && !ready && active == null;
+  const curGuess = cur && guessInches ? guessInches(cur) : null;
   const unlabeled = calibrations.findIndex((c) => !(c.inches > 0));
   // What the next line will be. undefined: not asked yet; null: something else.
   const [plan, setPlan] = useState<Ref | null | undefined>(undefined);
@@ -70,6 +78,16 @@ export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect
     <div className="card">
       <h2>Measure one thing</h2>
       <p className="note">This tells us how big things are in your photo, so each piece shows at its true size.</p>
+      {guessing && <p className="note small" role="status">Working out sizes from your photo…</p>}
+      {useGuess && (
+        <div className="callout guess">
+          <b>We've worked out sizes from your photo</b>
+          <p className="note small">You can go straight to choosing pieces. For exact sizes, measure one thing below.</p>
+          <button className="btn primary" onClick={onDone}>
+            Use these sizes
+          </button>
+        </div>
+      )}
 
       {calibrations.length === 0 && (
         <>
@@ -96,6 +114,16 @@ export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect
       {cur && active != null && (
         <div className="cal-edit">
           <b>Line {active + 1}: what did you measure?</b>
+          {curGuess != null && curGuess > 0 && (
+            <p className="note small guess-line">
+              From your photo it looks about {about(curGuess)} inches.{' '}
+              {!(cur.inches > 0) && (
+                <button className="link" onClick={() => update(active, { label: 'Guessed from photo', inches: +about(curGuess) })}>
+                  Use {about(curGuess)}"
+                </button>
+              )}
+            </p>
+          )}
           <div className="chips">
             {REFERENCE_OBJECTS.map((r) => (
               <button
@@ -197,7 +225,7 @@ export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect
             Skip, keep one size
           </button>
         </div>
-      ) : (
+      ) : useGuess ? null : (
         <button className="btn primary" disabled={!ready} onClick={onDone}>
           {doneLabel ?? 'Next: choose pieces'}
         </button>

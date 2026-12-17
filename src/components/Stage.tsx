@@ -2,7 +2,7 @@ import { FrameShapes } from './FrameShapes';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Calibration, Placed, Product, RoomPhoto } from '../lib/types';
 import { pieceSizePx } from '../lib/scale';
-import { ppiForPiece, type DepthMap } from '../lib/depth';
+import { ppiForPieceOrGuess, type DepthMap, type SizeGuess } from '../lib/depth';
 import { shadowEllipses, wallShadow, SHADOW_COLOR } from '../lib/shadow';
 import { canFloat, type Wood } from '../lib/floatFrame';
 import { frameDrawing, outlineBox } from '../lib/frameDraw';
@@ -19,6 +19,8 @@ interface Props {
   calibrations: Calibration[];
   /** How far each part of the photo is, so pieces shrink as they move back. */
   depth?: DepthMap | null;
+  /** Size guessed from the photo, used when nothing is measured. */
+  guess?: SizeGuess | null;
   /** Index of the measuring line being edited. */
   activeCal: number | null;
   onSelectCal: (i: number | null) => void;
@@ -165,7 +167,7 @@ export function Stage(p: Props) {
   const geom = (pl: Placed) => {
     const prod = p.products.get(pl.productId);
     if (!prod) return null;
-    const size = pieceSizePx(prod, p.aspects[prod.id] ?? 0.6, pl.y, p.calibrations, pl.nudge, ppiForPiece(p.depth, pl.x, pl.y, p.calibrations));
+    const size = pieceSizePx(prod, p.aspects[prod.id] ?? 0.6, pl.y, p.calibrations, pl.nudge, ppiForPieceOrGuess(p.depth, pl.x, pl.y, p.calibrations, p.guess));
     if (size == null) return null;
     const { w, h } = size;
     const wall = prod.kind === 'wall';

@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { unpackDepth, type DepthMap } from './depth';
+import { readSizeGuess, unpackDepth, type DepthMap, type SizeGuess } from './depth';
 import type { Product, RoomPhoto } from './types';
 import type { RoomScene } from './roomScene';
 
@@ -247,4 +247,20 @@ export async function sendConsult(req: ConsultRequest, image: Blob | null): Prom
 /** Whether another copy of this piece can go in the photo: not for one-of-a-kind pieces already placed. */
 export function canAddAnother(p: { multiple?: boolean } | undefined, placedCount: number): boolean {
   return placedCount === 0 || p?.multiple !== false;
+}
+
+/** True size guessed from the photo alone, so measuring is optional. Throws when the photo tool can't say. */
+export async function fetchSizeGuess(room: RoomPhoto): Promise<SizeGuess> {
+  if (!AI_URL) throw new Error('no photo tool');
+  const fd = new FormData();
+  fd.append('photo', await photoBlob(room), 'room.jpg');
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 90_000);
+  try {
+    const res = await fetch(`${AI_URL}/api/size`, { method: 'POST', body: fd, signal: stop.signal });
+    if (!res.ok) throw new Error(`size ${res.status}`);
+    return readSizeGuess(await res.json(), room.width, room.height);
+  } finally {
+    clearTimeout(timer);
+  }
 }

@@ -17,11 +17,11 @@ import { FrameCloseup } from './components/FrameCloseup';
 import { SavedRooms } from './components/SavedRooms';
 import { SampleRooms } from './components/SampleRooms';
 import { sampleToPhoto, ROOM_TYPES, type SampleRoom } from './lib/sampleRooms';
-import { ppiForPiece, type DepthMap } from './lib/depth';
+import { guessedInches, ppiForPieceOrGuess, type DepthMap, type SizeGuess } from './lib/depth';
 import { drawingInBrowser } from './lib/drawing';
 import { loadImage, renderArrangement, saveOrShare } from './lib/exportImage';
 import { initialProductIds } from './lib/embed';
-import { AI_URL, fetchDepth, fetchHiddenFilters, fetchProducts, fetchScene, removeMarked, innerAspect, trimCutout, canAddAnother } from './lib/api';
+import { AI_URL, fetchDepth, fetchSizeGuess, fetchHiddenFilters, fetchProducts, fetchScene, removeMarked, innerAspect, trimCutout, canAddAnother } from './lib/api';
 import { composeRoom, removalMask } from './lib/roomDrawing';
 import { furnitureSurfaces, guessPpi, mainTop, withRiders, type Furniture, type RoomScene } from './lib/roomScene';
 import { arWay, openInRoom } from './lib/ar';
@@ -60,6 +60,17 @@ const ROOM_STEP = (() => {
 const DRAWING_ON = (() => {
   try {
     return new URLSearchParams(location.search).get('drawing') === 'on';
+  } catch {
+    return false;
+  }
+})();
+// Sizes guessed from the photo, so measuring is optional. Being tested: ?autosize=1 turns it on for
+// the visit, ?autosize=0 turns it off again.
+const AUTOSIZE = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('autosize');
+    if (q === '1' || q === '0') sessionStorage.setItem('envision-autosize', q);
+    return sessionStorage.getItem('envision-autosize') === '1';
   } catch {
     return false;
   }
@@ -322,12 +333,26 @@ export default function App() {
     };
   }, [room, spots, depth]);
   const depthMap = room && depth?.of === room.src ? depth.map : null;
+  // A guess at true size from the photo alone, so people can skip measuring (own photos only).
+  const [sizeGuess, setSizeGuess] = useState<{ of: string; g: SizeGuess | null } | null>(null);
+  useEffect(() => {
+    if (!AUTOSIZE || !room || spots || name.current.startsWith('Sample ') || sizeGuess?.of === room.src) return;
+    const src = room.src;
+    setSizeGuess({ of: src, g: null });
+    fetchSizeGuess(room).then(
+      (g) => setSizeGuess((s) => (s?.of === src ? { of: src, g } : s)),
+      () => {},
+    );
+  }, [room, spots, sizeGuess]);
+  const guess = room && sizeGuess?.of === room.src ? sizeGuess.g : null;
+  /** Sizes are known: measured, or guessed from the photo. */
+  const sized = labeled(cals).length > 0 || !!guess;
   const isSample = !!spots || name.current.startsWith('Sample ');
   const drawingReady = !!base && drawing?.of === base.src;
   const sceneData = base && scene?.of === base.src ? scene.data : null;
   const sceneState: SceneState = !AI_URL ? 'off' : sceneData ? 'ready' : base && scene?.of === base.src && scene.failed ? 'failed' : 'loading';
   const ppiFor = (x: number, y: number) =>
-    ppiForPiece(depthMap, x, y, cals) ?? ppiAt(y, labeled(cals)) ?? (room ? guessPpi(sceneData, x, room.width, room.height) : 1);
+    ppiForPieceOrGuess(depthMap, x, y, cals, guess) ?? ppiAt(y, labeled(cals)) ?? (room ? guessPpi(sceneData, x, room.width, room.height) : 1);
   const useDrawing = DRAWING_ON && look === 'drawing' && sameSize && !isSample;
   // The drawing with things taken out and furniture added. In the Room step the furniture is drawn
   // live on top instead, so it can be dragged smoothly.
@@ -373,7 +398,7 @@ export default function App() {
   };
   const sizeOf = (q: { productId: string; x: number; y: number; nudge: number }) => {
     const pr = byId.get(q.productId);
-    return pr ? pieceSizePx(pr, aspects[pr.id] ?? 0.6, q.y, labeled(cals), q.nudge, ppiForPiece(depthMap, q.x, q.y, cals)) : null;
+    return pr ? pieceSizePx(pr, aspects[pr.id] ?? 0.6, q.y, labeled(cals), q.nudge, ppiForPieceOrGuess(depthMap, q.x, q.y, cals, guess)) : null;
   };
 
   const addPiece = (productId: string) => {
@@ -457,7 +482,7 @@ export default function App() {
     setSelected(null);
   };
 
-  const arrangementBlob = async () => (shown ? renderArrangement(shown, placed, byId, labeled(cals), 2400, depthMap) : null);
+  const arrangementBlob = async () => (shown ? renderArrangement(shown, placed, byId, labeled(cals), 2400, depthMap, guess) : null);
 
   const savePicture = async () => {
     setSaving(true);
@@ -532,7 +557,7 @@ export default function App() {
 
   const steps = isSample || !ROOM_STEP ? STEPS.filter((s) => s.id !== 'room') : STEPS;
   // Circling opens from the Room step once the room is measured, so it lights that step; before that, Photo.
-  const touchupAt = steps.some((s) => s.id === 'room') && labeled(cals).length ? 'room' : 'photo';
+  const touchupAt = steps.some((s) => s.id === 'room') && sized ? 'room' : 'photo';
   const stepIdx = steps.findIndex((s) => s.id === (step === 'touchup' ? touchupAt : step));
 
   /** Take things out of the photo itself (a few seconds on the photo server). */
@@ -601,7 +626,7 @@ export default function App() {
             {steps.map((s, i) => (
               <li key={s.id} className={i === stepIdx ? 'on' : i < stepIdx ? 'done' : ''} aria-current={i === stepIdx ? 'step' : undefined}>
                 <button
-                  disabled={i > stepIdx && !((s.id === 'place' || s.id === 'room') && labeled(cals).length) && !(s.id === 'scale' && room)}
+                  disabled={i > stepIdx && !((s.id === 'place' || s.id === 'room') && sized) && !(s.id === 'scale' && room)}
                   onClick={() => (s.id === 'photo' ? (reset(), setStep('photo')) : setStep(s.id))}
                 >
                   {i + 1}. <span className="long">{s.label}</span>
@@ -694,8 +719,8 @@ export default function App() {
             }
           }}
           onUndo={() => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h))}
-          doneLabel={labeled(cals).length ? 'Back to your room' : 'Next: measure'}
-          onDone={() => setStep(labeled(cals).length ? 'room' : 'scale')}
+          doneLabel={sized ? 'Back to your room' : 'Next: measure'}
+          onDone={() => setStep(sized ? 'room' : 'scale')}
           areas={areas}
           setAreas={setAreas}
         />
@@ -752,6 +777,7 @@ export default function App() {
               mode={step === 'scale' ? 'calibrate' : 'arrange'}
               calibrations={step === 'scale' ? cals : labeled(cals)}
               depth={step === 'scale' ? null : depthMap}
+              guess={step === 'scale' ? null : guess}
               activeCal={activeCal}
               onSelectCal={setActiveCal}
               onCalibrationsChange={setCals}
@@ -802,13 +828,15 @@ export default function App() {
               <CalibratePanel
                 doneLabel={!isSample && ROOM_STEP ? 'Next: your room' : undefined}
                 calibrations={cals}
+                guessInches={guess ? (c) => guessedInches(guess, c) : undefined}
+                guessing={AUTOSIZE && !isSample && !guess && sizeGuess?.of === room?.src}
                 active={activeCal}
                 room={room}
                 onCleanUp={() => setStep('touchup')}
                 onSelect={setActiveCal}
                 onChange={setCals}
                 onDone={() => {
-                  track('measured', null, { lines: labeled(cals).length });
+                  track('measured', null, { lines: labeled(cals).length, guess: !!guess && !labeled(cals).length });
                   setCals((l) => labeled(l));
                   setActiveCal(null);
                   if (isSample || !ROOM_STEP) return setStep('place');

@@ -104,3 +104,51 @@ export function depthPpi(x: number, y: number, cals: Calibration[], m: DepthMap)
 /** The depth-based ppi for a placed piece, or undefined to use the usual sizing. */
 export const ppiForPiece = (m: DepthMap | null | undefined, x: number, y: number, cals: Calibration[]) =>
   m ? depthPpi(x, y, labeled(cals), m) ?? undefined : undefined;
+
+/**
+ * A guess at true size from the photo alone (the photo tool's /api/size), for people who skip
+ * measuring. ppi holds pixels per inch at each cell as a share of the photo's width.
+ */
+export interface SizeGuess {
+  w: number;
+  h: number;
+  ppi: Float32Array;
+  photoW: number;
+  photoH: number;
+}
+
+export function readSizeGuess(j: { w: number; h: number; ppi: number[] }, photoW: number, photoH: number): SizeGuess {
+  if (!(j.w > 0 && j.h > 0) || !Array.isArray(j.ppi) || j.ppi.length < j.w * j.h) throw new Error('bad size guess');
+  return { w: j.w, h: j.h, ppi: Float32Array.from(j.ppi), photoW, photoH };
+}
+
+/** Guessed pixels per inch at a photo point: the median of a small patch. */
+export function guessedPpi(g: SizeGuess, x: number, y: number): number {
+  const m: DepthMap = { w: g.w, h: g.h, d: g.ppi, lo: 0, hi: 1, photoW: g.photoW, photoH: g.photoH };
+  return depthAt(m, x, y) * g.photoW;
+}
+
+/** How long a line on the photo is in inches, by the guess: sampled along the line, middle value. */
+export function guessedInches(g: SizeGuess, c: Calibration): number | null {
+  const n = 7;
+  const ps: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    ps.push(guessedPpi(g, c.x1 + (c.x2 - c.x1) * t, c.y1 + (c.y2 - c.y1) * t));
+  }
+  ps.sort((a, b) => a - b);
+  const p = ps[n >> 1];
+  return p > 0 ? len(c) / p : null;
+}
+
+/**
+ * Pixels per inch for a placed piece, from the measurement when there is one and otherwise
+ * from the photo guess. undefined means the usual sizing.
+ */
+export const ppiForPieceOrGuess = (
+  m: DepthMap | null | undefined,
+  x: number,
+  y: number,
+  cals: Calibration[],
+  guess: SizeGuess | null | undefined,
+) => (labeled(cals).length ? ppiForPiece(m, x, y, cals) : guess ? guessedPpi(guess, x, y) : undefined);
