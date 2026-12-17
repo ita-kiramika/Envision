@@ -552,7 +552,9 @@ html.stage-full-on .dock { display: none; }
   .stage:has(.piece-bar) .hint { display: none; }
   .piece-bar .consult-tip { display: none; }
   .piece-bar .frame-chooser.compact { max-width: none; }
-  .piece-bar .frame-chooser.compact .frame-size { flex-basis: auto; flex: 1 1 60%; }
-  .piece-bar .closeup-btn { margin-top: 0; min-height: 34px; padding: 4px 10px; }
-  .piece-bar .frame-chooser.compact .note { font-size: 13px; }
+  /* the sizes, the mat width and the longer notes stay in the piece's card under the list */
+  .piece-bar .frame-chooser.compact .frame-size, .piece-bar .mat-width { display: none; }
+  .piece-bar .frame-chooser.compact .frame-head { order: -2; }
+  .piece-bar .closeup-btn { order: -1; margin-top: 0; min-height: 36px; padding: 4px 9px; }
+  .piece-bar .closeup-btn .cb-text { display: none; }
 }

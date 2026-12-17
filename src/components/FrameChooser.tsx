@@ -20,12 +20,12 @@ interface Props {
 /** Opens the large view of a framed piece. */
 export function CloseupButton({ onClick }: { onClick: () => void }) {
   return (
-    <button className="btn small closeup-btn" onClick={onClick}>
+    <button className="btn small closeup-btn" onClick={onClick} aria-label="See it larger" title="See it larger">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
         <circle cx="10.5" cy="10.5" r="6" />
         <path d="M15 15l5 5M10.5 8v5M8 10.5h5" />
       </svg>
-      See it larger
+      <span className="cb-text">See it larger</span>
     </button>
   );
 }
