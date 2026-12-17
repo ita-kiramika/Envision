@@ -6,12 +6,13 @@ import { useEffect } from 'react';
 import type { Product } from '../lib/types';
 import { track } from '../lib/track';
 import { shopLink } from '../lib/shopLink';
+import { ArMark } from './ArMark';
 
 export const sizeLine = (p: Product) =>
   p.sizeText || [`${p.heightIn}" H`, p.widthIn ? `${p.widthIn}" W` : '', p.depthIn ? `${p.depthIn}" D` : ''].filter(Boolean).join(' x ');
 
 /** Full details for one piece, opened from the list or by tapping a piece on the photo. */
-export function ProductDetails({ product: p, onClose, onAdd, placedOnce }: { product: Product; onClose: () => void; onAdd?: () => void; placedOnce?: boolean }) {
+export function ProductDetails({ product: p, onClose, onAdd, onInRoom, placedOnce }: { product: Product; onClose: () => void; onAdd?: () => void; onInRoom?: () => void; placedOnce?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -59,6 +60,12 @@ export function ProductDetails({ product: p, onClose, onAdd, placedOnce }: { pro
             {onAdd && (
               <button className="btn" onClick={onAdd}>
                 Add to my photo
+              </button>
+            )}
+            {onInRoom && (
+              <button className="btn ar-btn" onClick={onInRoom}>
+                <ArMark />
+                See it in my room
               </button>
             )}
           </div>

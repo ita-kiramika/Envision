@@ -97,6 +97,7 @@ export default function App() {
   }, []);
   const [afterSave, setAfterSave] = useState<{ picture: Blob; how: 'shared' | 'downloaded' } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
+  const [arBrowse, setArBrowse] = useState(false);
   // The placed piece shown large to see its frame up close.
   const [closeup, setCloseup] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -177,10 +178,10 @@ export default function App() {
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const way = useMemo(() => (AI_URL ? arWay() : null), []);
   const inRoom = way
-    ? (id: string) => {
+    ? (id: string, from = 'piece bar') => {
         const pr = byId.get(id);
         if (!pr) return;
-        track('ar_open', id, { way });
+        track('ar_open', id, { way, from });
         openInRoom(way, AI_URL, pr, aspects[id] ?? 0.6);
       }
     : undefined;
@@ -618,6 +619,41 @@ export default function App() {
 
       {step === 'photo' || !room ? (
         <>
+          {inRoom && (
+            <div className="card ar-start">
+              <h2>See a piece in your room</h2>
+              <p className="note">
+                Point your phone at a wall or table and the piece appears at its true size. Your phone works out the size, so there's nothing to measure.
+              </p>
+              {arBrowse ? (
+                <ProductTray
+                  products={products}
+                  aspects={aspects}
+                  placed={[]}
+                  selected={null}
+                  onAdd={(id) => inRoom(id, 'start')}
+                  onRemove={() => {}}
+                  onNudge={() => {}}
+                  onAngle={() => {}}
+                  onAutoAngle={async () => undefined}
+                  onFrame={() => {}}
+                  onFraming={() => {}}
+                  hiddenFilters={hiddenFilters}
+                  onInRoom={(id) => inRoom(id, 'start')}
+                  arOnly
+                  onDetails={(id) => {
+                    setDetails(id);
+                    track('details_opened', id, { from: 'start' });
+                  }}
+                />
+              ) : (
+                <button className="btn primary" onClick={() => setArBrowse(true)}>
+                  Choose a piece
+                </button>
+              )}
+              <p className="note small">Or add a photo of your space below to arrange several pieces together.</p>
+            </div>
+          )}
           <HowItWorks />
           <Uploader
             onPhoto={(r) => {
@@ -812,6 +848,7 @@ export default function App() {
                   onFraming={setFraming}
                   onCloseup={openCloseup}
                   hiddenFilters={hiddenFilters}
+                  onInRoom={inRoom ? (id) => inRoom(id, 'list') : undefined}
                   onDetails={(id) => {
                     setDetails(id);
                     track('details_opened', id, { from: 'list' });
@@ -926,6 +963,7 @@ export default function App() {
         <ProductDetails
           product={detailProduct}
           onClose={() => setDetails(null)}
+          onInRoom={inRoom ? () => inRoom(detailProduct.id, 'details') : undefined}
           placedOnce={detailProduct.multiple === false && placed.some((q) => q.productId === detailProduct.id)}
           onAdd={
             room && step === 'place' && canAddAnother(detailProduct, placed.filter((q) => q.productId === detailProduct.id).length)

@@ -10,6 +10,7 @@ import { FrameChooser } from './FrameChooser';
 import { FramingChooser } from './FramingChooser';
 import { canFrame, type Framing } from '../lib/pictureFrame';
 import { PieceFilters } from './PieceFilters';
+import { ArMark } from './ArMark';
 import { activeCount, applyFilters, NO_FILTERS, sortPieces, type Filters, type SortKey } from '../lib/pieceFilters';
 
 interface Props {
@@ -28,9 +29,13 @@ interface Props {
   onCloseup?: (uid: string) => void;
   /** Filters Kiramika hid in admin. */
   hiddenFilters?: string[];
+  /** Phones with an AR view: open a piece at true size in the room through the camera. */
+  onInRoom?: (productId: string) => void;
+  /** Start screen list: no photo yet, so each piece only opens in the room. */
+  arOnly?: boolean;
 }
 
-export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, onFraming, onCloseup, aspects = {}, hiddenFilters = [] }: Props) {
+export function ProductTray({ products, placed, selected, onAdd, onRemove, onNudge, onDetails, onAngle, onAutoAngle, onFrame, onFraming, onCloseup, aspects = {}, hiddenFilters = [], onInRoom, arOnly = false }: Props) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'object' | 'wall'>('all');
   const [angleNote, setAngleNote] = useState('');
@@ -49,8 +54,8 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
   const hasWall = products.some((p) => p.kind === 'wall');
 
   return (
-    <div className="card">
-      <h2>Choose pieces</h2>
+    <div className={arOnly ? 'ar-tray' : 'card'}>
+      {!arOnly && <h2>Choose pieces</h2>}
       {sel && selProduct && (
         <div className="selected" id="selected-piece">
           <div className="sel-head">
@@ -176,11 +181,24 @@ export function ProductTray({ products, placed, selected, onAdd, onRemove, onNud
                     Try it framed
                   </span>
                 )}
-                <button className="link tight" onClick={() => onDetails(p.id)}>
-                  Details
-                </button>
+                <span className="item-links">
+                  <button className="link tight" onClick={() => onDetails(p.id)}>
+                    Details
+                  </button>
+                  {onInRoom && !arOnly && (
+                    <button className="link tight ar-link" onClick={() => onInRoom(p.id)} aria-label={`See ${p.name} in my room with the camera`}>
+                      <ArMark />
+                      In my room
+                    </button>
+                  )}
+                </span>
               </div>
-              {canAddAnother(p, count) ? (
+              {arOnly && onInRoom ? (
+                <button className="btn small ar-btn" onClick={() => onInRoom(p.id)} aria-label={`See ${p.name} in my room with the camera`}>
+                  <ArMark />
+                  In my room
+                </button>
+              ) : canAddAnother(p, count) ? (
                 <button className="btn small" onClick={() => onAdd(p.id)} aria-label={count ? `Add another ${p.name} to my photo` : `Add ${p.name} to my photo`}>
                   {count ? 'Add another' : 'Add'}
                 </button>

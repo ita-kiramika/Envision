@@ -558,3 +558,12 @@ html.stage-full-on .dock { display: none; }
   .piece-bar .closeup-btn { order: -1; margin-top: 0; min-height: 36px; padding: 4px 9px; }
   .piece-bar .closeup-btn .cb-text { display: none; }
 }
+
+/* Phone AR: "In my room" in the list, details and start screen */
+.ar-mark { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; vertical-align: -3px; flex: none; }
+.item-links { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.ar-link { display: inline-flex; align-items: center; gap: 4px; }
+.ar-btn { display: inline-flex; align-items: center; gap: 6px; }
+.ar-start { border-color: #8a9a5b; background: #f2f4ea; }
+.ar-start .ar-tray { margin-top: 12px; }
+.ar-start .ar-tray .tray { max-height: 60vh; }
