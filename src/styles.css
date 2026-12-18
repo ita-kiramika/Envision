@@ -181,8 +181,8 @@ textarea { resize: vertical; }
 /* saved rooms */
 .saved-rooms { margin-top: 18px; }
 .saved-rooms ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-.saved-rooms li { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: #fff; }
-.room-open { display: flex; gap: 10px; align-items: center; background: none; border: 0; cursor: pointer; text-align: left; padding: 0; }
+.saved-rooms li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: #fff; }
+.room-open { min-width: 0; flex: 1; display: flex; gap: 10px; align-items: center; background: none; border: 0; cursor: pointer; text-align: left; padding: 0; }
 .room-open img { width: 72px; height: 54px; object-fit: cover; border-radius: 4px; }
 .room-open small { display: block; color: var(--mute); font-size: 14px; }
 

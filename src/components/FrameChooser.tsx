@@ -115,7 +115,7 @@ export function FrameChooser({ product, aspect, wood, float = DEFAULT_FLOAT, onC
           {onCloseup && <CloseupButton onClick={onCloseup} />}
           <p className="note small">
             {woodName(wood)} floating frame by Thames Workshop: ${price(wood)}, added to the piece's price. Their frames are 3/8" thick, and the
-            piece sits inside with a {floatLabel(float)} space all around, so it looks like it floats. Order it through a live consult. Shipping isn't included: pick up free in NYC, or choose our cheaper local delivery.
+            piece sits inside with a {floatLabel(float)} space all around, so it looks like it floats. Request it from your cart, or talk it through in a live consult. Framing takes 3 to 4 weeks once the framer has the piece. Delivery in the 5 NYC boroughs is $75, or pick up free in Brooklyn.
           </p>
         </>
       )}

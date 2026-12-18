@@ -46,7 +46,7 @@ describe('barPlace', () => {
 
 describe('nudgeWords', () => {
   it('reads plainly', () => {
-    expect(nudgeWords(0)).toBe('True size');
+    expect(nudgeWords(0)).toBe('Listed size');
     expect(nudgeWords(6)).toBe('+6%');
     expect(nudgeWords(-3)).toBe('-3%');
   });

@@ -73,7 +73,7 @@ export function barPlace(
 
 /** Short words for the size fine-tune. */
 export function nudgeWords(n: number): string {
-  if (!n) return 'True size';
+  if (!n) return 'Listed size';
   return `${n > 0 ? '+' : ''}${n}%`;
 }
 
