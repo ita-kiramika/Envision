@@ -40,7 +40,7 @@ def _load():
             from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
             torch.set_num_threads(max(1, (os.cpu_count() or 2)))
-            _proc = AutoImageProcessor.from_pretrained(MODEL_ID)
+            _proc = AutoImageProcessor.from_pretrained(MODEL_ID, use_fast=False)  # fast one needs torchvision
             m = AutoModelForDepthEstimation.from_pretrained(MODEL_ID)
             m.eval()
             _model = m
