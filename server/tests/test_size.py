@@ -13,7 +13,7 @@ def test_grid_keeps_shape_and_uses_medians():
 
 
 def test_ppi_share_follows_distance():
-    # 2 m away, 1000 px wide photo, focal 0.866 of the width: about 11 px per inch
+    # 2 m away, 1000 px wide photo, focal 0.811 of the width: about 10 px per inch
     p = size.ppi_share(np.array([[2.0, 4.0]], np.float32), 1000, 750)
-    assert abs(p[0, 0] * 1000 - 866 / (2 * 39.3701)) < 0.01
+    assert abs(p[0, 0] * 1000 - 811 / (2 * 39.3701)) < 0.01
     assert abs(p[0, 0] / p[0, 1] - 2) < 1e-6
