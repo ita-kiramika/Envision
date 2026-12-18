@@ -217,7 +217,11 @@ async def make_cutout(request: Request, body: CutoutIn):
     _limit(request, per_minute=30)
     try:
         raw = await run_in_threadpool(cutout.fetch_store_image, body.image_url)
-        if body.boxes and body.kind == "wall":
+        if body.boxes and body.kind == "wall" and len(body.boxes[0]) == 5:
+            # Five numbers: a box with a 1 after it marks a shaped wall piece (a quilt, a plate) whose
+            # edge should be followed, not cropped square.
+            webp, how = await run_in_threadpool(cutout.make_box_cutout, raw, [b[:4] for b in body.boxes], 1200), "wall shape"
+        elif body.boxes and body.kind == "wall":
             how = "corners" if len(body.boxes[0]) == 8 else "crop"
             webp = await run_in_threadpool(cutout.make_box_crop, raw, body.boxes[0], 1200, body.aspect)
         elif body.boxes:

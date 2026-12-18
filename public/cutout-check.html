@@ -10,7 +10,7 @@ body{font:12px system-ui;margin:8px;background:#eee}
 .cell{background:repeating-conic-gradient(#f0a 0 25%,#0cf 0 50%) 0 0/20px 20px;width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center}
 .cell img{max-width:var(--s);max-height:var(--s);display:block}
 .src{background:#fff}
-.g{position:relative;display:inline-block}
+.g{position:relative;display:block;line-height:0;flex:none}
 .g::after{content:"";position:absolute;inset:0;pointer-events:none;
  background:
   linear-gradient(90deg,transparent calc(50% - 1px),#f00 calc(50% - 1px),#f00 calc(50% + 1px),transparent calc(50% + 1px)),
@@ -40,6 +40,25 @@ for (const row of (q.get('u') || '').split(';').filter(Boolean)) {
     r.appendChild(c);
   });
   out.appendChild(r);
+}
+// ?t=[{...},{...}]: ask the photo tool for each cutout (nothing is saved) and show it beside the photo.
+const AI = 'https://ita-kiramika-kiramika-envision.hf.space';
+for (const body of JSON.parse(q.get('t') || '[]')) {
+  const l = document.createElement('div'); l.className = 'lab'; l.textContent = JSON.stringify(body.boxes || '') + ' ' + (body.label || ''); out.appendChild(l);
+  const r = document.createElement('div'); r.className = 'row'; out.appendChild(r);
+  const src = body.image_url.split('/v1/')[0];
+  for (const [u, grid] of [[src, true], [null, false]]) {
+    const c = document.createElement('div'); c.className = 'cell' + (grid ? ' src' : ''); r.appendChild(c);
+    const im = document.createElement('img');
+    im.onload = () => { const S = +(q.get('s') || 300), k = Math.min(S / im.naturalWidth, S / im.naturalHeight); im.style.width = Math.round(im.naturalWidth * k) + 'px'; im.style.height = Math.round(im.naturalHeight * k) + 'px'; im.style.maxWidth = 'none'; im.style.maxHeight = 'none'; };
+    if (grid) { const g = document.createElement('span'); g.className = 'g'; g.appendChild(im); c.appendChild(g); im.src = u; }
+    else {
+      c.appendChild(im); c.dataset.state = 'working';
+      fetch(AI + '/api/cutout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(async (res) => { if (!res.ok) throw new Error(res.status + ' ' + (await res.text())); c.dataset.how = res.headers.get('x-cutout'); im.src = URL.createObjectURL(await res.blob()); c.dataset.state = 'done'; })
+        .catch((e) => { c.textContent = String(e); c.dataset.state = 'failed'; });
+    }
+  }
 }
 </script>
 </body>

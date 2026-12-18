@@ -391,3 +391,15 @@ def test_strong_flag_uses_full_model(monkeypatch):
     with cutout.strong(True):
         assert cutout._session_now() == "full"
     assert cutout._session_now() == "lite"
+
+
+def test_wall_box_with_shape_mark_follows_the_edge(client, monkeypatch):
+    from app import cutout
+
+    seen = {}
+    monkeypatch.setattr(cutout, "fetch_store_image", lambda url: b"raw")
+    monkeypatch.setattr(cutout, "make_box_cutout", lambda raw, boxes, height=900: seen.update(boxes=boxes, height=height) or b"webp")
+    monkeypatch.setattr(cutout, "make_box_crop", lambda *a, **k: (_ for _ in ()).throw(AssertionError("cropped square")))
+    r = client.post("/api/cutout", json={"image_url": "https://static.wixstatic.com/media/a.png", "kind": "wall", "boxes": [[0.1, 0.1, 0.9, 0.9, 1]]})
+    assert r.status_code == 200 and r.headers["x-cutout"] == "wall shape"
+    assert seen == {"boxes": [[0.1, 0.1, 0.9, 0.9]], "height": 1200}
