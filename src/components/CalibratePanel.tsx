@@ -18,6 +18,39 @@ interface Props {
   guessInches?: (c: Calibration) => number | null;
   /** The photo guess is on its way. */
   guessing?: boolean;
+  /** The photo couldn't be sized, so measuring is needed. */
+  guessFailed?: boolean;
+  /** They chose to measure themselves instead of waiting for the photo guess. */
+  measuring?: boolean;
+  onMeasure?: () => void;
+}
+
+/** Every size on the photo is an estimate (Ita, Dec 18): say so wherever sizes are set. */
+export const ESTIMATE_NOTE = 'Sizes are estimates, so pieces may look a little bigger or smaller than they will in person.';
+
+/** While the photo is being sized. After a while, say why it's slow. */
+function Waiting({ onMeasure }: { onMeasure?: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 15_000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="card">
+      <h2>Working out sizes from your photo</h2>
+      <p className="note" role="status">
+        {slow ? 'Still working. The first photo in a while can take up to a minute.' : 'This takes a few seconds. Then you go straight to your room.'}
+      </p>
+      <p className="note small">{ESTIMATE_NOTE}</p>
+      {onMeasure && (
+        <p className="note small">
+          <button className="link" onClick={onMeasure}>
+            Measure one thing myself instead
+          </button>
+        </p>
+      )}
+    </div>
+  );
 }
 
 const about = (n: number) => (n >= 30 ? `${Math.round(n)}` : `${Math.round(n * 2) / 2}`);
@@ -42,7 +75,12 @@ function Pick({ onPick }: { onPick: (r: Ref | null) => void }) {
  * Step 3. Say what you'll measure (a door is best), then draw it. Every line's height
  * stays editable, so picking the wrong thing is never a dead end.
  */
-export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect, onChange, onDone, doneLabel, guessInches, guessing }: Props) {
+export function CalibratePanel(props: Props) {
+  if (props.guessing && !props.measuring && props.calibrations.length === 0) return <Waiting onMeasure={props.onMeasure} />;
+  return <Measure {...props} />;
+}
+
+function Measure({ calibrations, active, room, onCleanUp, onSelect, onChange, onDone, doneLabel, guessInches, guessing, guessFailed }: Props) {
   const cur = active != null ? calibrations[active] : null;
   const ready = labeled(calibrations).length > 0;
   const useGuess = !!guessInches && !ready && active == null;
@@ -76,9 +114,16 @@ export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect
 
   return (
     <div className="card">
-      <h2>Measure one thing</h2>
-      <p className="note">This tells us how big things are in your photo, so each piece shows at its true size.</p>
+      <h2>{guessInches ? 'Measure to fix the size' : 'Measure one thing'}</h2>
+      <p className="note">
+        {guessInches
+          ? 'Sizes come from your photo. Measuring one thing you know, like a door, makes them closer.'
+          : 'This tells us how big things are in your photo, so each piece shows close to its real size.'}
+      </p>
       {guessing && <p className="note small" role="status">Working out sizes from your photo…</p>}
+      {guessFailed && calibrations.length === 0 && (
+        <p className="note small">We couldn't work out sizes from this photo, so measure one thing to set them.</p>
+      )}
       {useGuess && (
         <div className="callout guess">
           <b>We've worked out sizes from your photo</b>
@@ -230,6 +275,7 @@ export function CalibratePanel({ calibrations, active, room, onCleanUp, onSelect
           {doneLabel ?? 'Next: choose pieces'}
         </button>
       )}
+      <p className="note small">{ESTIMATE_NOTE}</p>
     </div>
   );
 }

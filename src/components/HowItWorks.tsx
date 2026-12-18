@@ -65,9 +65,9 @@ function PlacePic() {
 
 const STEPS = [
   { pic: <PhotoPic />, text: 'Take a photo of your wall, shelf or table.' },
-  { pic: <MeasurePic />, text: 'Measure one thing you can see, like a door.' },
+  { pic: <MeasurePic />, text: 'We work out sizes from your photo. Measure a door to fine-tune.' },
   { pic: <RoomPic />, text: 'Tidy up: take out anything you won\'t keep.' },
-  { pic: <PlacePic />, text: 'Place our pieces at their true size.' },
+  { pic: <PlacePic />, text: 'Place our pieces at about their real size.' },
 ];
 
 export function HowItWorks() {

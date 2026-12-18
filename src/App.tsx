@@ -8,7 +8,7 @@ import { Stage } from './components/Stage';
 import { Uploader } from './components/Uploader';
 import { TouchUp, type Area } from './components/TouchUp';
 import { RoomPrep, type SceneState } from './components/RoomPrep';
-import { CalibratePanel } from './components/CalibratePanel';
+import { CalibratePanel, ESTIMATE_NOTE } from './components/CalibratePanel';
 import { HowItWorks } from './components/HowItWorks';
 import { ProductTray } from './components/ProductTray';
 import { ConsultForm } from './components/ConsultForm';
@@ -64,15 +64,15 @@ const DRAWING_ON = (() => {
     return false;
   }
 })();
-// Sizes guessed from the photo, so measuring is optional. Being tested: ?autosize=1 turns it on for
-// the visit, ?autosize=0 turns it off again.
+// Sizes guessed from the photo, so measuring is optional. On for everyone since Dec 18 (Ita's call);
+// ?autosize=0 turns it off for the visit, ?autosize=1 back on.
 const AUTOSIZE = (() => {
   try {
     const q = new URLSearchParams(location.search).get('autosize');
     if (q === '1' || q === '0') sessionStorage.setItem('envision-autosize', q);
-    return sessionStorage.getItem('envision-autosize') === '1';
+    return sessionStorage.getItem('envision-autosize') !== '0';
   } catch {
-    return false;
+    return true;
   }
 })();
 const roomName = () => `My room, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
@@ -242,6 +242,7 @@ export default function App() {
           </li>
         ))}
       </ul>
+      <p className="note small">Sizes in your photo are estimates. Each piece's listed size is exact.</p>
       {framings.length > 0 && (
         <ul className="framing-lines">
           {framings.map((f) => (
@@ -334,17 +335,20 @@ export default function App() {
   }, [room, spots, depth]);
   const depthMap = room && depth?.of === room.src ? depth.map : null;
   // A guess at true size from the photo alone, so people can skip measuring (own photos only).
-  const [sizeGuess, setSizeGuess] = useState<{ of: string; g: SizeGuess | null } | null>(null);
+  const [sizeGuess, setSizeGuess] = useState<{ of: string; g: SizeGuess | null; failed?: boolean } | null>(null);
   useEffect(() => {
-    if (!AUTOSIZE || !room || spots || name.current.startsWith('Sample ') || sizeGuess?.of === room.src) return;
+    if (!AUTOSIZE || !AI_URL || !room || spots || name.current.startsWith('Sample ') || sizeGuess?.of === room.src) return;
     const src = room.src;
     setSizeGuess({ of: src, g: null });
     fetchSizeGuess(room).then(
       (g) => setSizeGuess((s) => (s?.of === src ? { of: src, g } : s)),
-      () => {},
+      () => setSizeGuess((s) => (s?.of === src ? { of: src, g: null, failed: true } : s)),
     );
   }, [room, spots, sizeGuess]);
   const guess = room && sizeGuess?.of === room.src ? sizeGuess.g : null;
+  const guessFailed = !!room && sizeGuess?.of === room.src && !!sizeGuess.failed;
+  // They chose to measure themselves, so the Measure step doesn't skip ahead when the guess lands.
+  const [measuring, setMeasuring] = useState(false);
   /** Sizes are known: measured, or guessed from the photo. */
   const sized = labeled(cals).length > 0 || !!guess;
   const isSample = !!spots || name.current.startsWith('Sample ');
@@ -510,6 +514,7 @@ export default function App() {
     setAreas([]);
     setRoomId(null);
     setSpots(null);
+    setMeasuring(false);
     setSaved('idle');
     setLook('photo');
     setScene(null);
@@ -583,6 +588,23 @@ export default function App() {
   const closeupProduct = closeupPiece ? byId.get(closeupPiece.productId) : undefined;
   const openCloseup = (uid: string) => setCloseup(uid);
 
+  const finishMeasure = () => {
+    track('measured', null, { lines: labeled(cals).length, guess: !!guess && !labeled(cals).length });
+    setCals((l) => labeled(l));
+    setActiveCal(null);
+    if (isSample || !ROOM_STEP) return setStep('place');
+    // First time here: start with the clean drawing when the photo server can draw the room.
+    if (DRAWING_ON && !prepSeen.current && sceneState !== 'failed' && sceneState !== 'off' && sameSize) setLook('drawing');
+    prepSeen.current = true;
+    setStep('room');
+  };
+  // Sizes came from the photo and they haven't started measuring: skip the Measure step.
+  const skipMeasure = step === 'scale' && !!guess && !measuring && cals.length === 0 && !isSample;
+  useEffect(() => {
+    if (skipMeasure) finishMeasure();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skipMeasure]);
+
   return (
     <div className="app">
       <Splash />
@@ -620,14 +642,14 @@ export default function App() {
 
       <div className={`intro${room ? ' has-room' : ''}`}>
         <h1>See it in your space</h1>
-        <p>Add a photo of your wall, shelf or table, then place our pieces at their true size. Want a second opinion? Book a live consult.</p>
+        <p>Add a photo of your wall, shelf or table, then place our pieces at about their real size. Want a second opinion? Book a live consult.</p>
         {room && (
           <ol className="steps" aria-label="Progress">
             {steps.map((s, i) => (
               <li key={s.id} className={i === stepIdx ? 'on' : i < stepIdx ? 'done' : ''} aria-current={i === stepIdx ? 'step' : undefined}>
                 <button
                   disabled={i > stepIdx && !((s.id === 'place' || s.id === 'room') && sized) && !(s.id === 'scale' && room)}
-                  onClick={() => (s.id === 'photo' ? (reset(), setStep('photo')) : setStep(s.id))}
+                  onClick={() => (s.id === 'photo' ? (reset(), setStep('photo')) : (s.id === 'scale' && setMeasuring(true), setStep(s.id)))}
                 >
                   {i + 1}. <span className="long">{s.label}</span>
                   <span className="short">{s.short}</span>
@@ -648,7 +670,7 @@ export default function App() {
             <div className="card ar-start">
               <h2>See a piece in your room</h2>
               <p className="note">
-                Point your phone at a wall or table and the piece appears at its true size. Your phone works out the size, so there's nothing to measure.
+                Point your phone at a wall or table and the piece appears at about its real size. Your phone works out the size, so there's nothing to measure.
               </p>
               {arBrowse ? (
                 <ProductTray
@@ -829,22 +851,16 @@ export default function App() {
                 doneLabel={!isSample && ROOM_STEP ? 'Next: your room' : undefined}
                 calibrations={cals}
                 guessInches={guess ? (c) => guessedInches(guess, c) : undefined}
-                guessing={AUTOSIZE && !isSample && !guess && sizeGuess?.of === room?.src}
+                guessing={AUTOSIZE && !isSample && !guess && !guessFailed && sizeGuess?.of === room?.src}
                 active={activeCal}
                 room={room}
                 onCleanUp={() => setStep('touchup')}
                 onSelect={setActiveCal}
                 onChange={setCals}
-                onDone={() => {
-                  track('measured', null, { lines: labeled(cals).length, guess: !!guess && !labeled(cals).length });
-                  setCals((l) => labeled(l));
-                  setActiveCal(null);
-                  if (isSample || !ROOM_STEP) return setStep('place');
-                  // First time here: start with the clean drawing when the photo server can draw the room.
-                  if (DRAWING_ON && !prepSeen.current && sceneState !== 'failed' && sceneState !== 'off' && sameSize) setLook('drawing');
-                  prepSeen.current = true;
-                  setStep('room');
-                }}
+                guessFailed={guessFailed}
+                measuring={measuring}
+                onMeasure={() => setMeasuring(true)}
+                onDone={finishMeasure}
               />
             ) : (
               <>
@@ -862,6 +878,7 @@ export default function App() {
                     <span className="cart-go">View</span>
                   </button>
                 )}
+                {!isSample && <p className="note small estimate-note">{ESTIMATE_NOTE}</p>}
                 <ProductTray
                   products={products}
                   aspects={aspects}
@@ -905,8 +922,8 @@ export default function App() {
                     <button className="link" onClick={() => setStep(ROOM_STEP && !isSample ? 'room' : 'touchup')}>
                       {ROOM_STEP && !isSample ? DRAWING_ON ? 'Tidy up or redraw your room' : 'Tidy up your room' : 'Clean up photo'}
                     </button>
-                    <button className="link" onClick={() => setStep('scale')}>
-                      Redo measurement
+                    <button className="link" onClick={() => { setMeasuring(true); setStep('scale'); }}>
+                      {labeled(cals).length ? 'Redo measurement' : 'Measure to fix the size'}
                     </button>
                     <button
                       className="link"

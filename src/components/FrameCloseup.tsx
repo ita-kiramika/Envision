@@ -64,7 +64,7 @@ export function FrameCloseup({ placed, product, aspect = 0.6, onFrame, onFraming
         <div className="closeup-side">
           <p className="eyebrow">{product.artist}</p>
           <h2 id="fc-title">{product.name}</h2>
-          <p className="note small">Shown large so you can see the frame up close. Close this to see it at its true size on your wall.</p>
+          <p className="note small">Shown large so you can see the frame up close. Close this to see it at about its real size on your wall.</p>
           {canFloat(product, aspect) && <FrameChooser product={product} aspect={aspect} wood={placed.frame} float={placed.float} onChange={onFrame} />}
           {canFrame(product) && <FramingChooser product={product} aspect={aspect} framing={placed.framing} onChange={onFraming} />}
         </div>

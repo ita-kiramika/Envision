@@ -572,3 +572,5 @@ html.stage-full-on .dock { display: none; }
 .callout.guess { border-color: #556b2f; background: #f2f4ea; }
 .callout.guess .btn { margin-top: 8px; }
 .guess-line { margin: 4px 0 8px; }
+
+.side .estimate-note { margin: 2px 4px 10px; color: var(--mute); }
