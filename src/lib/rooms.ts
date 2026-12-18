@@ -104,3 +104,10 @@ export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; c
   };
   await tx('readwrite', (s) => s.put(rec));
 }
+
+/** Give a saved room a new name, keeping when it was last changed. */
+export async function renameRoom(id: string, name: string) {
+  const r = await getRoom(id);
+  if (!r) return;
+  await tx('readwrite', (s) => s.put({ ...r, name }));
+}

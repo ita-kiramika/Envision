@@ -12,6 +12,10 @@ import { CalibratePanel, ESTIMATE_NOTE } from './components/CalibratePanel';
 import { HowItWorks } from './components/HowItWorks';
 import { ProductTray } from './components/ProductTray';
 import { ConsultForm } from './components/ConsultForm';
+import { FrameRequestForm, FRAME_LEAD_TIME } from './components/FrameRequestForm';
+import { fetchMyRequests, MY_REQUESTS_EVENT, type ConsultRoom, type FrameLine, type MyRequest } from './lib/api';
+import { YourRequests } from './components/YourRequests';
+import { consultIdFromUrl, loadConsultToArrange, saveCurated, type ArrangeConsult } from './lib/adminConsult';
 import { ProductDetails } from './components/ProductDetails';
 import { FrameCloseup } from './components/FrameCloseup';
 import { SavedRooms } from './components/SavedRooms';
@@ -101,6 +105,7 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [consultOpen, setConsultOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [frameReqOpen, setFrameReqOpen] = useState(false);
   useEffect(() => {
     const open = () => setConsultOpen(true);
     window.addEventListener(CONSULT_EVENT, open);
@@ -132,6 +137,20 @@ export default function App() {
   const [prepErr, setPrepErr] = useState<string | null>(null);
   const [composed, setComposed] = useState<{ key: string; photo: RoomPhoto } | null>(null);
   const name = useRef(roomName());
+  /** The room's name as shown in the name field; name.current is what gets saved. */
+  const [nameV, setNameV] = useState(name.current);
+  const setName = (n: string) => {
+    name.current = n;
+    setNameV(n);
+  };
+  /** Requests sent from this device, with any room Kiramika curated. */
+  const [myRequests, setMyRequests] = useState<MyRequest[]>([]);
+  useEffect(() => {
+    const load = () => fetchMyRequests().then(setMyRequests, () => {});
+    load();
+    window.addEventListener(MY_REQUESTS_EVENT, load);
+    return () => window.removeEventListener(MY_REQUESTS_EVENT, load);
+  }, []);
   const prepSeen = useRef(false);
 
   useEffect(() => {
@@ -182,7 +201,7 @@ export default function App() {
         .catch(() => setSaved('idle'));
     }, 700);
     return () => clearTimeout(t);
-  }, [room, roomId, cals, placed, look, hidden, furniture, photoEdits.length, scene]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [room, roomId, cals, placed, look, hidden, furniture, photoEdits.length, scene, nameV]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => setLive(room ? step : 'photo', placed.length), [step, room, placed.length]);
 
@@ -253,11 +272,19 @@ export default function App() {
           ))}
         </ul>
       )}
+      {frames.length > 0 && (
+        <div className="frame-buy">
+          <p className="note small">{FRAME_LEAD_TIME}</p>
+          <button className="btn primary" onClick={() => { setCartOpen(false); setFrameReqOpen(true); track('frame_request_opened', null, { from }); }}>
+            Request frame purchase
+          </button>
+        </div>
+      )}
       {(frames.length > 0 || framings.length > 0) && (
         <p className="note small">
-          Frames are ordered through a live consult{framings.length > 0 ? ", where we'll recommend a frame and mat" : ''}.{' '}
+          {framings.length > 0 ? "We'll recommend a frame and mat at a live consult. " : 'Want to talk the frame through first? '}
           <button className="link tight" onClick={() => { setCartOpen(false); setConsultOpen(true); track('consult_opened', null, { from: 'frame note' }); }}>
-            Request one
+            Request a live consult
           </button>{' '}
           and we'll include your frame choice.
         </p>
@@ -282,6 +309,15 @@ export default function App() {
     ];
     return notes.length ? { ...p, name: `${p.name} (${notes.join('; ')})` } : p;
   });
+
+  /** Frame lines for a frame purchase request or a consult. */
+  const frameLines: FrameLine[] = frames.map((f) => ({
+    label: `${woodName(f.wood)} floating frame by Thames Workshop (${floatLabel(f.float)} float) for ${f.piece}`,
+    price: f.price,
+  }));
+  const framedPieces = placedProducts
+    .filter((p) => frames.some((f) => f.productId === p.id))
+    .map((p) => ({ ...p, priceNum: parsePrice(p.price) }));
 
   // The drawing is made from the first photo, so taking things out of the drawing never depends on
   // changes made to the photo itself. A photo whose size changed (rare) stays a photo.
@@ -487,6 +523,12 @@ export default function App() {
   };
 
   const arrangementBlob = async () => (shown ? renderArrangement(shown, placed, byId, labeled(cals), 2400, depthMap, guess) : null);
+  /** The customer's own photo and layout, so Kiramika can arrange pieces on it. Not for sample rooms. */
+  const roomForKiramika = async (): Promise<ConsultRoom | null> => {
+    if (!room || isSample) return null;
+    const photo = await fetch(room.src).then((r) => r.blob());
+    return { photo, name: name.current, scene: { width: room.width, height: room.height, cals: labeled(cals), placed } };
+  };
 
   const savePicture = async () => {
     setSaving(true);
@@ -539,7 +581,7 @@ export default function App() {
     const r = await getRoom(id);
     if (!r) return;
     reset();
-    name.current = r.name;
+    setName(r.name);
     const src = URL.createObjectURL(r.photo);
     setHistory([{ src, width: r.width, height: r.height }]);
     if (r.scene) {
@@ -558,6 +600,56 @@ export default function App() {
     }
     track('room_reopened');
     setStep(labeled(r.cals).length ? 'place' : 'scale');
+  };
+
+  /** Open a room Kiramika arranged on the customer's photo. It's then saved on this device like any room. */
+  const openCurated = async (r: MyRequest) => {
+    const c = r.curated;
+    if (!c?.roomUrl) return;
+    const saved = `curated-${c.id}`;
+    if (await getRoom(saved).catch(() => undefined)) return openSaved(saved);
+    const photo = await fetch(c.roomUrl).then((x) => (x.ok ? x.blob() : Promise.reject(new Error('photo'))));
+    reset();
+    setName(c.name);
+    setHistory([{ src: URL.createObjectURL(photo), width: c.scene.width, height: c.scene.height }]);
+    setCals(c.scene.cals);
+    setPlaced(c.scene.placed.map((q) => (q.float != null ? { ...q, float: knownFloat(q.float) } : q)));
+    setRoomId(saved);
+    track('room_reopened', null, { curated: true });
+    setStep(labeled(c.scene.cals).length ? 'place' : 'scale');
+  };
+
+  /** Kiramika arranging pieces on a customer's consult photo (from admin, ?consult=<id>). */
+  const [arrange, setArrange] = useState<{ c: ArrangeConsult | null; err?: string; busy?: string; note?: string; sent?: boolean } | null>(null);
+  useEffect(() => {
+    const id = consultIdFromUrl();
+    if (!id) return;
+    setArrange({ c: null, busy: 'Opening their photo…' });
+    loadConsultToArrange(id).then(
+      (c) => {
+        reset();
+        setName(c.roomName || `${c.customer}'s room`);
+        setHistory([{ src: URL.createObjectURL(c.photo), width: c.theirs.width, height: c.theirs.height }]);
+        const sc = c.draft?.scene ?? c.theirs;
+        setCals(c.theirs.cals);
+        setPlaced(sc.placed);
+        setStep(labeled(c.theirs.cals).length ? 'place' : 'scale');
+        setArrange({ c, sent: c.draft?.status === 'sent' });
+      },
+      (e) => setArrange({ c: null, err: e instanceof Error ? e.message : 'Could not open this request.' }),
+    );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const arrangeScene = () => ({ width: room?.width ?? 0, height: room?.height ?? 0, cals: labeled(cals), placed });
+  const saveArrangement = async (send: boolean) => {
+    if (!arrange?.c) return;
+    setArrange({ ...arrange, busy: send ? 'Sending…' : 'Saving…', err: undefined, note: undefined });
+    try {
+      await saveCurated(arrange.c.id, arrangeScene(), send, send ? await arrangementBlob() : null);
+      const sent = send || !!arrange.sent;
+      setArrange({ ...arrange, busy: undefined, sent, note: send ? 'Sent. They will see it under Your requests and saved rooms next time they open Envision.' : 'Saved.' });
+    } catch (e) {
+      setArrange({ ...arrange, busy: undefined, err: e instanceof Error ? e.message : 'Could not save.' });
+    }
   };
 
   const steps = isSample || !ROOM_STEP ? STEPS.filter((s) => s.id !== 'room') : STEPS;
@@ -663,12 +755,59 @@ export default function App() {
         )}
       </div>
       {loadErr && <p className="error">{loadErr}</p>}
+      {arrange && (
+        <div className="arrange-bar" role="region" aria-label="Arranging for a customer">
+          {arrange.c ? (
+            <>
+              <p>
+                <b>Arranging for {arrange.c.customer}</b>
+                {arrange.c.roomName ? ` · ${arrange.c.roomName}` : ''}
+                {arrange.sent ? ' · sent to them' : arrange.c.draft ? ' · draft saved' : ''}
+              </p>
+              <div className="row wrapgap">
+                <button className="btn small" disabled={!!arrange.busy} onClick={() => setPlaced(arrange.c!.theirs.placed)}>
+                  Show their version
+                </button>
+                {!arrange.sent && (
+                  <button className="btn small" disabled={!!arrange.busy} onClick={() => saveArrangement(false)}>
+                    Save draft
+                  </button>
+                )}
+                <button
+                  className="btn small primary"
+                  disabled={!!arrange.busy || !placed.length}
+                  onClick={() => confirm(arrange.sent ? 'Send this updated arrangement to them?' : 'Send this arrangement to them as a room Curated by Kiramika?') && saveArrangement(true)}
+                >
+                  {arrange.sent ? 'Send update' : 'Send to customer'}
+                </button>
+              </div>
+              <p className="note small">
+                {arrange.busy ?? arrange.note ?? 'Nothing is saved on this device. They see it only after you send it. Email them to let them know it is ready.'}
+              </p>
+            </>
+          ) : (
+            <p className={arrange.err ? 'error' : 'note'}>{arrange.err ?? arrange.busy}</p>
+          )}
+          {arrange.err && arrange.c && <p className="error">{arrange.err}</p>}
+        </div>
+      )}
 
       {step === 'photo' || !room ? (
         <>
+          <HowItWorks />
+          <Uploader
+            onPhoto={(r) => {
+              track('photo_added');
+              reset();
+              setName(roomName());
+              setHistory([r]);
+              setRoomId(uid());
+              setStep('scale');
+            }}
+          />
           {inRoom && (
-            <div className="card ar-start">
-              <h2>See a piece in your room</h2>
+            <div className="card ar-start secondary">
+              <h2>On your phone? See one piece on your wall</h2>
               <p className="note">
                 Point your phone at a wall or table and the piece appears at about its real size. Your phone works out the size, so there's nothing to measure.
               </p>
@@ -698,27 +837,16 @@ export default function App() {
                   Choose a piece
                 </button>
               )}
-              <p className="note small">Or add a photo of your space below to arrange several pieces together.</p>
-            </div>
+                          </div>
           )}
-          <HowItWorks />
-          <Uploader
-            onPhoto={(r) => {
-              track('photo_added');
-              reset();
-              name.current = roomName();
-              setHistory([r]);
-              setRoomId(uid());
-              setStep('scale');
-            }}
-          />
+          <YourRequests requests={myRequests} onOpenCurated={(r) => openCurated(r).catch(() => setLoadErr('We could not open that room. Please try again.'))} />
           <SampleRooms
             onPick={async (s) => {
               const r = await sampleToPhoto(s);
               track('sample_room', null, { room: s.id });
               reset();
               const label = ROOM_TYPES.find((t) => t.id === s.type)?.label.toLowerCase() ?? 'room';
-              name.current = `Sample ${label}, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+              setName(`Sample ${label}, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
               setHistory([r]);
               setCals(s.cals);
               setSpots(s.spots);
@@ -726,7 +854,7 @@ export default function App() {
               setStep('place');
             }}
           />
-          <SavedRooms onOpen={openSaved} />
+          <SavedRooms onOpen={openSaved} curated={myRequests} onOpenCurated={(r) => openCurated(r).catch(() => setLoadErr('We could not open that room. Please try again.'))} />
         </>
       ) : step === 'touchup' ? (
         <TouchUp
@@ -878,6 +1006,12 @@ export default function App() {
                     <span className="cart-go">View</span>
                   </button>
                 )}
+                {!isSample && (
+                  <label className="room-name">
+                    <span>Room name</span>
+                    <input value={nameV} maxLength={80} onChange={(e) => setName(e.target.value)} onBlur={() => !nameV.trim() && setName(roomName())} />
+                  </label>
+                )}
                 {!isSample && <p className="note small estimate-note">{ESTIMATE_NOTE}</p>}
                 <ProductTray
                   products={products}
@@ -992,7 +1126,17 @@ export default function App() {
         </CartWindow>
       )}
       {consultOpen && (
-        <ConsultForm pieces={consultPieces} editRequests={areas.map((a, i) => `Area ${i + 1}: ${a.note.trim() || 'Remove it'}`).join('\n')} getImage={arrangementBlob} onClose={() => setConsultOpen(false)} />
+        <ConsultForm pieces={consultPieces} editRequests={areas.map((a, i) => `Area ${i + 1}: ${a.note.trim() || 'Remove it'}`).join('\n')} getImage={arrangementBlob} getRoom={roomForKiramika} frames={frameLines} onClose={() => setConsultOpen(false)} />
+      )}
+      {frameReqOpen && (
+        <FrameRequestForm
+          pieces={framedPieces}
+          frames={frameLines}
+          getImage={arrangementBlob}
+          getRoom={roomForKiramika}
+          onConsult={() => { setFrameReqOpen(false); setConsultOpen(true); track('consult_opened', null, { from: 'frame request' }); }}
+          onClose={() => setFrameReqOpen(false)}
+        />
       )}
       {closeupPiece && closeupProduct && (
         <FrameCloseup

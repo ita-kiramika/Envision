@@ -114,3 +114,4 @@
 .piece-rows li { grid-template-columns: 88px minmax(0, 1fr) auto; }
 .piece-rows .thumb { width: 88px; height: 88px; }
 @media (max-width: 640px) { .piece-rows li { grid-template-columns: 72px minmax(0, 1fr); } .piece-rows .thumb { width: 72px; height: 72px; } }
+.consult .tag { display: inline-block; font-size: 12px; padding: 3px 7px; border-radius: 999px; background: #f1e3c4; margin-right: 4px; font-weight: 600; }

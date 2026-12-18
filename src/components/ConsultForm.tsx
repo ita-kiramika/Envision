@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { sendConsult, type ConsultRequest } from '../lib/api';
+import { sendConsult, type ConsultRequest, type ConsultRoom, type FrameLine } from '../lib/api';
 import { track } from '../lib/track';
 import type { Product } from '../lib/types';
 
@@ -7,10 +7,12 @@ interface Props {
   pieces: Product[];
   editRequests: string;
   getImage: () => Promise<Blob | null>;
+  getRoom?: () => Promise<ConsultRoom | null>;
+  frames?: FrameLine[];
   onClose: () => void;
 }
 
-export function ConsultForm({ pieces, editRequests, getImage, onClose }: Props) {
+export function ConsultForm({ pieces, editRequests, getImage, getRoom, frames = [], onClose }: Props) {
   const [f, setF] = useState<ConsultRequest>({
     name: '',
     email: '',
@@ -31,7 +33,8 @@ export function ConsultForm({ pieces, editRequests, getImage, onClose }: Props) 
     setErr(null);
     setState('sending');
     try {
-      await sendConsult(f, await getImage());
+      const [image, room] = await Promise.all([getImage(), getRoom ? getRoom().catch(() => null) : null]);
+      await sendConsult(f, image, room, frames);
       setState('sent');
       track('consult_sent', null, { pieces: pieces.length });
     } catch (e2) {
@@ -47,6 +50,7 @@ export function ConsultForm({ pieces, editRequests, getImage, onClose }: Props) 
           <>
             <h2 id="consult-title">Request sent</h2>
             <p>Thank you. Someone from Kiramika will email you within one business day to set up a time.</p>
+            <p className="note small">You can see where it stands under Your requests on the Envision start page.</p>
             <button className="btn primary" onClick={onClose}>
               Back to my space
             </button>
@@ -56,7 +60,7 @@ export function ConsultForm({ pieces, editRequests, getImage, onClose }: Props) 
             <h2 id="consult-title">Request a live consult</h2>
             <p className="note">
               Talk through placement, sizing and pieces with someone from Kiramika. We'll include your photo
-              {pieces.length ? ` and the ${pieces.length === 1 ? 'piece' : `${pieces.length} pieces`} you placed` : ''}.
+              {pieces.length ? ` and the ${pieces.length === 1 ? 'piece' : `${pieces.length} pieces`} you placed` : ''}, so we can try arrangements on your photo and send you ideas as a room Curated by Kiramika.
             </p>
             {pieces.some((p) => p.name.includes('floating frame')) && (
               <p className="note small">

@@ -18,6 +18,9 @@ interface Consult {
   id: string; created_at: string; name: string; email: string; phone: string | null; contact_method: string;
   preferred_times: string | null; message: string | null; edit_requests: string | null;
   pieces: { id: string; name: string; artist: string; url: string }[]; image_path: string | null; status: string;
+  kind?: 'consult' | 'frame'; room_path?: string | null; room_name?: string | null;
+  frames?: { label: string; price: number }[]; delivery?: 'delivery' | 'pickup' | null; address?: string | null;
+  estimated_total?: number | string | null; curated?: 'draft' | 'sent' | null;
 }
 interface Stats {
   visitors: number; sessions: number; daily: Day[];
@@ -392,7 +395,9 @@ function ConsultCard({ c, onStatus }: { c: Consult; onStatus: (s: string) => voi
       )}
       <div>
         <div className="row between">
-          <b>{c.name}</b>
+          <b>
+            {c.kind === 'frame' && <span className="tag">Frame purchase</span>} {c.name}
+          </b>
           <select value={c.status} onChange={(e) => onStatus(e.target.value)} aria-label="Status">
             {STATUSES.map((s) => (
               <option key={s}>{s}</option>
@@ -416,6 +421,30 @@ function ConsultCard({ c, onStatus }: { c: Consult; onStatus: (s: string) => voi
                 <a href={p.url} target="_blank" rel="noopener">{p.name}</a>
               </span>
             ))}
+          </p>
+        )}
+        {!!c.frames?.length && (
+          <p>
+            <b>Frames:</b> {c.frames.map((f) => `${f.label} ($${f.price})`).join('; ')}
+          </p>
+        )}
+        {c.kind === 'frame' && (
+          <p>
+            <b>{c.delivery === 'delivery' ? 'Delivery ($75):' : 'Pickup in Brooklyn'}</b> {c.delivery === 'delivery' ? c.address ?? '' : ''}
+            {c.estimated_total != null && <> · <b>Estimated total:</b> ${Number(c.estimated_total).toLocaleString()}</>}
+            <br />
+            <small className="note">Send them a separate payment form. Nothing was charged.</small>
+          </p>
+        )}
+        {c.room_path && (
+          <p>
+            <a className="btn small" href={`/?consult=${c.id}`} target="_blank" rel="noopener">
+              Arrange on their photo
+            </a>{' '}
+            <small className="note">
+              {c.room_name ? `${c.room_name} · ` : ''}
+              {c.curated === 'sent' ? 'Curated room sent' : c.curated === 'draft' ? 'Draft saved, not sent yet' : 'No curated room yet'}
+            </small>
           </p>
         )}
         {c.edit_requests && <p className="pre"><b>Photo changes:</b> {c.edit_requests}</p>}

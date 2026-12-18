@@ -8,7 +8,8 @@ import type { RoomScene } from './roomScene';
  * - Supabase (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY): catalog, consult requests, consult photos, email notice.
  * - AI server (VITE_AI_URL): object removal only. Optional; the Remove tool is hidden without it.
  * Both keys are public by design. Row-level security only lets customers read active
- * products and submit (never read) consult requests.
+ * products and submit (never read) consult requests; a customer's browser reads where its own
+ * requests stand through the my-requests function, by the random ids it kept.
  */
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -217,16 +218,69 @@ export interface ConsultRequest {
 
 const FAIL = 'We could not send your request. Please try again or email info@kiramika.com.';
 
-export async function sendConsult(req: ConsultRequest, image: Blob | null): Promise<void> {
+/** The customer's room as it was when they asked: the photo itself goes up separately. */
+export interface ConsultScene {
+  width: number;
+  height: number;
+  cals: import('./types').Calibration[];
+  placed: import('./types').Placed[];
+}
+export interface ConsultRoom {
+  photo: Blob;
+  name: string;
+  scene: ConsultScene;
+}
+/** A frame line in a frame purchase request. */
+export interface FrameLine {
+  label: string;
+  price: number;
+}
+
+// Requests this browser sent, so Your requests can show where each stands (no account needed).
+const MINE = 'envision-requests';
+export interface MyRequestRef { id: string; kind: 'consult' | 'frame'; at: number }
+export function myRequestRefs(): MyRequestRef[] {
+  try {
+    const l = JSON.parse(localStorage.getItem(MINE) ?? '[]');
+    return Array.isArray(l) ? l.filter((x) => typeof x?.id === 'string').slice(0, 30) : [];
+  } catch {
+    return [];
+  }
+}
+function rememberRequest(r: MyRequestRef) {
+  try {
+    localStorage.setItem(MINE, JSON.stringify([r, ...myRequestRefs().filter((x) => x.id !== r.id)].slice(0, 30)));
+    window.dispatchEvent(new Event(MINE));
+  } catch {
+    /* private mode */
+  }
+}
+export const MY_REQUESTS_EVENT = MINE;
+
+async function upload(path: string, blob: Blob): Promise<string | null> {
+  if (!supabase) return null;
+  const up = await supabase.storage.from('consult-images').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  return up.error ? null : path;
+}
+
+async function asJpeg(blob: Blob): Promise<Blob> {
+  if (blob.type === 'image/jpeg') return blob;
+  const bmp = await createImageBitmap(blob);
+  const c = document.createElement('canvas');
+  c.width = bmp.width;
+  c.height = bmp.height;
+  c.getContext('2d')!.drawImage(bmp, 0, 0);
+  bmp.close();
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('jpeg'))), 'image/jpeg', 0.9));
+}
+
+export async function sendConsult(req: ConsultRequest, image: Blob | null, room?: ConsultRoom | null, frames: FrameLine[] = []): Promise<void> {
   if (req.website) return; // bot
   if (!supabase) throw new Error(FAIL);
   const id = crypto.randomUUID();
-  let imagePath: string | null = null;
-  if (image) {
-    const path = `consults/${id}.jpg`;
-    const up = await supabase.storage.from('consult-images').upload(path, image, { contentType: 'image/jpeg', upsert: false });
-    if (!up.error) imagePath = path; // still send the request if the photo fails
-  }
+  // Still send the request if a photo fails.
+  const imagePath = image ? await upload(`consults/${id}.jpg`, image) : null;
+  const roomPath = room ? await upload(`consults/${id}-room.jpg`, await asJpeg(room.photo).catch(() => room.photo)) : null;
   const { error } = await supabase.from('consult_requests').insert({
     id,
     name: req.name.trim(),
@@ -238,10 +292,86 @@ export async function sendConsult(req: ConsultRequest, image: Blob | null): Prom
     edit_requests: req.editRequests.trim() || null,
     pieces: req.pieces,
     image_path: imagePath,
+    room_path: roomPath,
+    room_name: room?.name.slice(0, 120) ?? null,
+    scene: roomPath && room ? room.scene : null,
+    frames,
   });
   if (error) throw new Error(error.message.includes('email') ? 'Please check your email address.' : FAIL);
+  rememberRequest({ id, kind: 'consult', at: Date.now() });
   // Email Kiramika. Fire and forget: the request is already saved.
   supabase.functions.invoke('notify-consult', { body: { id } }).catch(() => undefined);
+}
+
+export interface FrameRequest {
+  name: string;
+  email: string;
+  phone: string;
+  delivery: 'delivery' | 'pickup';
+  address: string;
+  message: string;
+  pieces: Pick<Product, 'id' | 'name' | 'artist' | 'url'>[];
+  frames: FrameLine[];
+  estimatedTotal: number | null;
+  website: string; // honeypot
+}
+
+/** Frame purchase request: only sends Kiramika the request. Nothing is charged; a payment form follows. */
+export async function sendFrameRequest(req: FrameRequest, image: Blob | null, room?: ConsultRoom | null): Promise<void> {
+  if (req.website) return; // bot
+  if (!supabase) throw new Error(FAIL);
+  const id = crypto.randomUUID();
+  const imagePath = image ? await upload(`consults/${id}.jpg`, image) : null;
+  const roomPath = room ? await upload(`consults/${id}-room.jpg`, await asJpeg(room.photo).catch(() => room.photo)) : null;
+  const { error } = await supabase.from('consult_requests').insert({
+    id,
+    kind: 'frame',
+    name: req.name.trim(),
+    email: req.email.trim(),
+    phone: req.phone.trim() || null,
+    message: req.message.trim() || null,
+    pieces: req.pieces,
+    frames: req.frames,
+    delivery: req.delivery,
+    address: req.delivery === 'delivery' ? req.address.trim() || null : null,
+    estimated_total: req.estimatedTotal,
+    image_path: imagePath,
+    room_path: roomPath,
+    room_name: room?.name.slice(0, 120) ?? null,
+    scene: roomPath && room ? room.scene : null,
+  });
+  if (error) throw new Error(error.message.includes('email') ? 'Please check your email address.' : FAIL);
+  rememberRequest({ id, kind: 'frame', at: Date.now() });
+  supabase.functions.invoke('notify-consult', { body: { id } }).catch(() => undefined);
+}
+
+export interface CuratedRoom {
+  id: string;
+  name: string;
+  sentAt: string;
+  scene: ConsultScene;
+  roomUrl: string | null;
+  pictureUrl: string | null;
+}
+export interface MyRequest {
+  id: string;
+  kind: 'consult' | 'frame';
+  createdAt: string;
+  status: string;
+  pieces: string[];
+  frames: string[];
+  delivery: 'delivery' | 'pickup' | null;
+  roomName: string | null;
+  curated: CuratedRoom | null;
+}
+
+/** Where this browser's requests stand, and any room Kiramika curated for them. */
+export async function fetchMyRequests(): Promise<MyRequest[]> {
+  const ids = myRequestRefs().map((r) => r.id);
+  if (!supabase || !ids.length) return [];
+  const { data, error } = await supabase.functions.invoke('my-requests', { body: { ids } });
+  if (error) throw error;
+  return (data?.requests ?? []) as MyRequest[];
 }
 
 /** Whether another copy of this piece can go in the photo: not for one-of-a-kind pieces already placed. */

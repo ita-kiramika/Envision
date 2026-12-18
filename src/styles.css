@@ -574,3 +574,35 @@ html.stage-full-on .dock { display: none; }
 .guess-line { margin: 4px 0 8px; }
 
 .side .estimate-note { margin: 2px 4px 10px; color: var(--mute); }
+
+/* Frame purchase request */
+.frame-buy { margin: 10px 0 4px; display: grid; gap: 6px; justify-items: start; }
+.frame-req-lines { list-style: none; padding: 0; margin: 10px 0; border-top: 1px solid var(--line); }
+.frame-req-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.frame-req-lines small { color: var(--mute); }
+fieldset.choice { border: 0; padding: 0; margin: 12px 0 4px; display: grid; gap: 6px; }
+fieldset.choice legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+fieldset.choice label { display: flex; gap: 8px; align-items: center; font-size: 15px; }
+
+/* Room name, Your requests, curated rooms */
+.side .room-name { display: grid; gap: 3px; margin: 2px 4px 8px; font-size: 13px; color: var(--mute); }
+.side .room-name input { font: inherit; font-size: 15px; color: var(--ink, inherit); padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.your-requests { margin-top: 18px; }
+.your-requests ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.your-requests li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 10px; background: #fff; }
+.your-requests li > span:first-child { display: grid; gap: 2px; }
+.your-requests small { color: var(--mute); }
+.badge { display: inline-block; font-size: 12px; line-height: 1; padding: 4px 7px; border-radius: 999px; background: #f1ebe0; color: var(--mute); white-space: nowrap; }
+.badge.status-contacted, .badge.status-scheduled { background: #e8eef4; }
+.badge.status-done { background: #e7f0e6; }
+.saved-rooms li.curated { border-color: #c9b48a; }
+.saved-rooms .thumb-blank { width: 72px; height: 54px; border-radius: 4px; background: #f1ebe0; flex: none; }
+.saved-rooms .room-actions { display: flex; flex-direction: column; align-items: flex-end; }
+.saved-rooms .room-rename { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.saved-rooms .room-rename input { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.ar-start.secondary { margin-top: 18px; }
+.ar-start.secondary h2 { font-size: 17px; }
+
+/* Kiramika arranging on a customer's photo */
+.arrange-bar { border: 1px solid #c9b48a; background: #fbf5e8; border-radius: 8px; padding: 10px 14px; margin: 8px 0 12px; display: grid; gap: 6px; }
+.arrange-bar p { margin: 0; }

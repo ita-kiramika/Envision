@@ -1,4 +1,4 @@
-// Emails Kiramika when a customer submits a live consult request.
+// Emails Kiramika when a customer submits a live consult request or a frame purchase request.
 // Called by the web app right after it inserts the request.
 // Safe to call publicly: it only acts on a request created in the last 15 minutes
 // that hasn't been notified yet, so it can't be used to send arbitrary email.
@@ -35,21 +35,38 @@ Deno.serve(async (req) => {
   const key = Deno.env.get("RESEND_API_KEY");
   if (!key) return json({ ok: true, sent: false, reason: "email not configured" });
 
-  let photo = "";
-  if (r.image_path) {
-    const { data } = await db.storage.from("consult-images").createSignedUrl(r.image_path.replace(/^consult-images\//, ""), 60 * 60 * 24 * 14);
-    photo = data?.signedUrl ?? "";
-  }
+  const sign = async (p: string | null) =>
+    p ? (await db.storage.from("consult-images").createSignedUrl(p.replace(/^consult-images\//, ""), 60 * 60 * 24 * 14)).data?.signedUrl ?? "" : "";
+  const photo = await sign(r.image_path);
+  const isFrame = r.kind === "frame";
   const pieces = (r.pieces as { name?: string; artist?: string; url?: string }[])
     .map((p) => `<li><a href="${esc(p.url)}">${esc(p.name)}</a> by ${esc(p.artist)}</li>`).join("") || "<li>None placed</li>";
-  const html = `
+  const frames = (r.frames as { label?: string; price?: number }[])
+    .map((f) => `<li>${esc(f.label)}${f.price != null ? ` &middot; $${esc(f.price)}` : ""}</li>`).join("");
+  const admin = "https://envision.kiramika.com/admin/";
+  const html = isFrame
+    ? `
+    <h2>New frame purchase request</h2>
+    <p><b>${esc(r.name)}</b> &lt;${esc(r.email)}&gt;${r.phone ? ` &middot; ${esc(r.phone)}` : ""}</p>
+    <p><b>Frames:</b></p><ul>${frames || "<li>-</li>"}</ul>
+    <p><b>Pieces:</b></p><ul>${pieces}</ul>
+    <p><b>Delivery:</b> ${r.delivery === "delivery" ? `$75 delivery in NYC: ${esc(r.address) || "-"}` : "Free pickup in Brooklyn"}<br>
+    <b>Estimated total:</b> ${r.estimated_total != null ? `$${esc(r.estimated_total)}` : "-"}</p>
+    <p><b>Message:</b> ${esc(r.message) || "-"}</p>
+    <p>They were told nothing is charged yet and a separate payment form will follow from Kiramika.</p>
+    ${photo ? `<p><a href="${photo}">Open their arranged photo</a> (link works for 14 days)</p><img src="${photo}" style="max-width:560px;border-radius:8px">` : ""}
+    <p><a href="${admin}">Open Envision admin</a></p>
+    <p style="color:#777">Reply to this email to reach them. Request ${esc(r.id)}</p>`
+    : `
     <h2>New live consult request</h2>
     <p><b>${esc(r.name)}</b> &lt;${esc(r.email)}&gt;${r.phone ? ` &middot; ${esc(r.phone)}` : ""}</p>
     <p><b>Prefers:</b> ${esc(r.contact_method)}<br><b>Good times:</b> ${esc(r.preferred_times) || "-"}</p>
     <p><b>Pieces in their photo:</b></p><ul>${pieces}</ul>
+    ${frames ? `<p><b>Frames they picked:</b></p><ul>${frames}</ul>` : ""}
     <p><b>Photo edits they asked for:</b> ${esc(r.edit_requests) || "-"}</p>
     <p><b>Message:</b> ${esc(r.message) || "-"}</p>
     ${photo ? `<p><a href="${photo}">Open their arranged photo</a> (link works for 14 days)</p><img src="${photo}" style="max-width:560px;border-radius:8px">` : ""}
+    ${r.room_path ? `<p><a href="${admin}">Arrange pieces on their photo in Envision admin</a></p>` : ""}
     <p style="color:#777">Reply to this email to reach them. Request ${esc(r.id)}</p>`;
 
   const res = await fetch("https://api.resend.com/emails", {
@@ -59,7 +76,7 @@ Deno.serve(async (req) => {
       from: Deno.env.get("CONSULT_FROM") ?? "Kiramika Envision <envision@kiramika.com>",
       to: (Deno.env.get("CONSULT_TO") ?? "ita@kiramika.com").split(","),
       reply_to: r.email,
-      subject: `Consult request: ${r.name}`,
+      subject: `${isFrame ? "Frame purchase request" : "Consult request"}: ${r.name}`,
       html,
     }),
   });
