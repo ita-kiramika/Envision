@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MyRequest } from '../lib/api';
-import { deleteRoom, listRooms, renameRoom, type RoomSummary } from '../lib/rooms';
+import { deleteRoom, listRooms, renameRoom, ROOMS_EVENT, type RoomsChange, type RoomSummary } from '../lib/rooms';
 
 function Thumb({ blob }: { blob: Blob }) {
   const [src, setSrc] = useState('');
@@ -19,13 +19,21 @@ interface Props {
   /** Requests that came back with a room Kiramika arranged. */
   curated?: MyRequest[];
   onOpenCurated?: (r: MyRequest) => void;
+  /** Signed in, so rooms are also kept with the customer's account. */
+  signedIn?: boolean;
 }
 
-export function SavedRooms({ onOpen, curated = [], onOpenCurated }: Props) {
+export function SavedRooms({ onOpen, curated = [], onOpenCurated, signedIn }: Props) {
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
     listRooms().then(setRooms);
+    // Rooms brought down from the customer's account.
+    const onChange = (e: Event) => {
+      if (!(e as CustomEvent<RoomsChange>).detail?.local) listRooms().then(setRooms);
+    };
+    window.addEventListener(ROOMS_EVENT, onChange);
+    return () => window.removeEventListener(ROOMS_EVENT, onChange);
   }, []);
   // A curated room the customer already opened is saved on this device under its own id.
   const fresh = curated.filter((r) => r.curated && !rooms.some((x) => x.id === `curated-${r.curated!.id}`));
@@ -44,7 +52,9 @@ export function SavedRooms({ onOpen, curated = [], onOpenCurated }: Props) {
   return (
     <section className="card saved-rooms">
       <h2>Your saved rooms</h2>
-      <p className="note small">Saved on this device. Pick one to keep going where you left off.</p>
+      <p className="note small">
+        {signedIn ? 'Saved to your account and this device.' : 'Saved on this device.'} Pick one to keep going where you left off.
+      </p>
       <ul>
         {fresh.map((r) => (
           <li key={r.id} className="curated">

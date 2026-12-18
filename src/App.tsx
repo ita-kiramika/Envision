@@ -19,6 +19,8 @@ import { consultIdFromUrl, loadConsultToArrange, saveCurated, type ArrangeConsul
 import { ProductDetails } from './components/ProductDetails';
 import { FrameCloseup } from './components/FrameCloseup';
 import { SavedRooms } from './components/SavedRooms';
+import { AccountCard } from './components/AccountCard';
+import { useAccount } from './lib/account';
 import { SampleRooms } from './components/SampleRooms';
 import { sampleToPhoto, ROOM_TYPES, type SampleRoom } from './lib/sampleRooms';
 import { guessedInches, ppiForPieceOrGuess, type DepthMap, type SizeGuess } from './lib/depth';
@@ -145,6 +147,7 @@ export default function App() {
   };
   /** Requests sent from this device, with any room Kiramika curated. */
   const [myRequests, setMyRequests] = useState<MyRequest[]>([]);
+  const account = useAccount();
   useEffect(() => {
     const load = () => fetchMyRequests().then(setMyRequests, () => {});
     load();
@@ -862,7 +865,13 @@ export default function App() {
               setStep('place');
             }}
           />
-          <SavedRooms onOpen={openSaved} curated={myRequests} onOpenCurated={(r) => openCurated(r).catch(() => setLoadErr('We could not open that room. Please try again.'))} />
+          <SavedRooms
+            onOpen={openSaved}
+            curated={myRequests}
+            signedIn={Boolean(account.email)}
+            onOpenCurated={(r) => openCurated(r).catch(() => setLoadErr('We could not open that room. Please try again.'))}
+          />
+          <AccountCard account={account} />
         </>
       ) : step === 'touchup' ? (
         <TouchUp

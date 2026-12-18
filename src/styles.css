@@ -179,6 +179,11 @@ textarea { resize: vertical; }
 .total + .ship-note { text-align: right; }
 
 /* saved rooms */
+.account-card { margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.account-card p { margin: 0 0 4px; }
+.account-card > div { flex: 1 1 260px; }
+.g-btn { display: inline-flex; align-items: center; gap: 8px; background: #fff; }
+.g-mark { flex: none; }
 .saved-rooms { margin-top: 18px; }
 .saved-rooms ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .saved-rooms li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: #fff; }

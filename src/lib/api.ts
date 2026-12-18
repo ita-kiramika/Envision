@@ -257,6 +257,21 @@ function rememberRequest(r: MyRequestRef) {
 }
 export const MY_REQUESTS_EVENT = MINE;
 
+/** Add requests this customer sent from other devices (from their account) to this device's list. */
+export function mergeRequestRefs(list: MyRequestRef[]): boolean {
+  const cur = myRequestRefs();
+  const have = new Set(cur.map((x) => x.id));
+  const add = list.filter((x) => !have.has(x.id));
+  if (!add.length) return false;
+  try {
+    localStorage.setItem(MINE, JSON.stringify([...cur, ...add].sort((a, b) => b.at - a.at).slice(0, 30)));
+    window.dispatchEvent(new Event(MINE));
+  } catch {
+    return false;
+  }
+  return true;
+}
+
 async function upload(path: string, blob: Blob): Promise<string | null> {
   if (!supabase) return null;
   const up = await supabase.storage.from('consult-images').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
