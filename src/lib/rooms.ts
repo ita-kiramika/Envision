@@ -1,5 +1,6 @@
 import type { Calibration, Placed, RoomPhoto } from './types';
 import type { Furniture, RoomScene } from './roomScene';
+import type { SizeGuess } from './depth';
 
 /** How the room was set up in the Room step: drawing or photo, things taken out, furniture added. */
 export interface RoomPrepSaved { look: 'photo' | 'drawing'; hidden: number[]; furniture: Furniture[] }
@@ -21,6 +22,8 @@ export interface SavedRoom {
   prep?: RoomPrepSaved;
   /** What the photo server found in the photo, so reopening a room doesn't wait for it again. */
   scene?: RoomScene;
+  /** The size estimate from the photo, so reopening a room doesn't work it out again. */
+  guess?: SizeGuess;
 }
 export type RoomSummary = Pick<SavedRoom, 'id' | 'name' | 'updatedAt' | 'thumb'> & { pieces: number };
 
@@ -80,7 +83,7 @@ async function thumbnail(photo: Blob, side = 320): Promise<Blob> {
 // Re-reading the same object URL on every autosave is wasteful; remember the blob per URL.
 const blobs = new Map<string, Promise<{ photo: Blob; thumb: Blob }>>();
 
-export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; cals: Calibration[]; placed: Placed[]; prep?: RoomPrepSaved; scene?: RoomScene }) {
+export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; cals: Calibration[]; placed: Placed[]; prep?: RoomPrepSaved; scene?: RoomScene; guess?: SizeGuess }) {
   let b = blobs.get(r.room.src);
   if (!b) {
     b = fetch(r.room.src)
@@ -101,6 +104,7 @@ export async function saveRoom(r: { id: string; name: string; room: RoomPhoto; c
     placed: r.placed,
     prep: r.prep,
     scene: r.scene,
+    guess: r.guess,
   };
   await tx('readwrite', (s) => s.put(rec));
 }
@@ -110,4 +114,12 @@ export async function renameRoom(id: string, name: string) {
   const r = await getRoom(id);
   if (!r) return;
   await tx('readwrite', (s) => s.put({ ...r, name }));
+}
+
+/** Keep the size estimate with a saved room once it arrives. */
+export async function saveRoomGuess(id: string, guess: SizeGuess) {
+  if (!roomsSupported()) return;
+  const r = await getRoom(id);
+  if (!r || r.guess) return;
+  await tx('readwrite', (s) => s.put({ ...r, guess }));
 }

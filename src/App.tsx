@@ -35,7 +35,7 @@ import { CartIcon, CartWindow } from './components/CartWindow';
 import { labeled, pieceSizePx, ppiAt } from './lib/scale';
 import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/placement';
 import { estimateWallAngle, photoGray } from './lib/perspective';
-import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
+import { getRoom, roomsSupported, saveRoom, saveRoomGuess } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
 import { floatLabel, knownFloat, placedFramePrice, woodName, type Wood } from './lib/floatFrame';
 import { framingLabel, placedFraming, type Framing } from './lib/pictureFrame';
@@ -189,6 +189,8 @@ export default function App() {
       .catch(() => setLoadErr('We could not load the pieces. Please refresh the page.'));
   }, []);
 
+  // The size estimate, kept with the saved room (set below, once the estimate is known).
+  const guessForSave = useRef<SizeGuess | null>(null);
   // Autosave the room on this device as the customer works.
   useEffect(() => {
     if (!room || !roomId || !roomsSupported()) return;
@@ -196,7 +198,7 @@ export default function App() {
     const t = setTimeout(() => {
       const first = history[0];
       const found = first && scene?.of === first.src ? scene.data ?? undefined : undefined;
-      saveRoom({ id: roomId, name: name.current, room, cals, placed, prep: { look, hidden: photoEdits.length ? [] : hidden, furniture }, scene: found })
+      saveRoom({ id: roomId, name: name.current, room, cals, placed, prep: { look, hidden: photoEdits.length ? [] : hidden, furniture }, scene: found, guess: guessForSave.current ?? undefined })
         .then(() => setSaved('saved'))
         .catch(() => setSaved('idle'));
     }, 700);
@@ -383,6 +385,10 @@ export default function App() {
   }, [room, spots, sizeGuess]);
   const guess = room && sizeGuess?.of === room.src ? sizeGuess.g : null;
   const guessFailed = !!room && sizeGuess?.of === room.src && !!sizeGuess.failed;
+  guessForSave.current = guess;
+  useEffect(() => {
+    if (guess && roomId) saveRoomGuess(roomId, guess).catch(() => undefined);
+  }, [guess, roomId]);
   // They chose to measure themselves, so the Measure step doesn't skip ahead when the guess lands.
   const [measuring, setMeasuring] = useState(false);
   /** Sizes are known: measured, or guessed from the photo. */
@@ -589,6 +595,8 @@ export default function App() {
       sceneAsked.current = src;
       setScene({ of: src, data: r.scene });
     }
+    // Sized from the photo when it was saved: no need to work it out again.
+    if (r.guess) setSizeGuess({ of: src, g: r.guess });
     setCals(r.cals);
     setPlaced(r.placed.map((q) => (q.float != null ? { ...q, float: knownFloat(q.float) } : q)));
     setRoomId(r.id);
@@ -599,7 +607,7 @@ export default function App() {
       prepSeen.current = true;
     }
     track('room_reopened');
-    setStep(labeled(r.cals).length ? 'place' : 'scale');
+    setStep(labeled(r.cals).length || r.guess ? 'place' : 'scale');
   };
 
   /** Open a room Kiramika arranged on the customer's photo. It's then saved on this device like any room. */
