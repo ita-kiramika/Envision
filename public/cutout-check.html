@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Cutout check</title>
+<style>
+body{font:12px system-ui;margin:8px;background:#eee}
+.row{display:flex;gap:8px;margin-bottom:10px;align-items:flex-start}
+.cell{background:repeating-conic-gradient(#f0a 0 25%,#0cf 0 50%) 0 0/20px 20px;width:var(--w,300px);height:var(--h,300px);display:flex;align-items:center;justify-content:center}
+.cell img{max-width:100%;max-height:100%}
+.lab{width:120px;word-break:break-all}
+</style>
+</head>
+<body>
+<div id="out"></div>
+<script>
+// ?u=url|url;url|url  rows separated by ';', images in a row by '|'. &s=size in px.
+const q = new URLSearchParams(location.search);
+const s = q.get('s') || '300';
+document.documentElement.style.setProperty('--w', s + 'px');
+document.documentElement.style.setProperty('--h', s + 'px');
+const out = document.getElementById('out');
+for (const row of (q.get('u') || '').split(';').filter(Boolean)) {
+  const r = document.createElement('div'); r.className = 'row';
+  row.split('|').forEach((u, i) => {
+    const c = document.createElement('div'); c.className = 'cell';
+    const im = document.createElement('img'); im.src = u; c.appendChild(im); r.appendChild(c);
+  });
+  out.appendChild(r);
+}
+</script>
+</body>
+</html>
