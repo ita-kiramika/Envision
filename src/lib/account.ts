@@ -39,9 +39,11 @@ export async function signInWithGoogle() {
 
 /**
  * Google's web client id for the "Sign in with Google" button. It is public (Google shows it in
- * every sign-in), not a secret. Empty means the button falls back to the redirect sign-in.
+ * every sign-in), not a secret. If Google's script fails, the button falls back to the redirect sign-in.
  */
-export const GOOGLE_CLIENT_ID = ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim();
+export const GOOGLE_CLIENT_ID = (
+  (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '473651831204-li7kcje6iflpgamugsp6aif5248q2dmc.apps.googleusercontent.com'
+).trim();
 
 /** Finish a sign-in from Google's own button, which hands back an ID token instead of redirecting. */
 export async function signInWithGoogleToken(token: string, nonce: string) {
