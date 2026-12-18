@@ -131,7 +131,10 @@ def build_glb(png: bytes, w_in: float, h_in: float, wall: bool = False, flat: bo
 
 
 def _usda(w: float, h: float, wall: bool, flat: bool = False) -> str:
-    pts, n = _quad(w, h, wall, flat)
+    # AR Quick Look's wall anchor works like ARKit's: its Y axis points out of the wall and -Z
+    # points up the wall. Drawn upright, a wall card would stick straight out of the wall like a
+    # shelf, so it is laid in the anchor's X-Z plane instead (top of the picture toward -Z).
+    pts, n = _quad(w, h, wall, flat or wall)
     f = lambda v: f"{v:.5f}"  # noqa: E731
     v3 = lambda p: f"({f(p[0])}, {f(p[1])}, {f(p[2])})"  # noqa: E731
     points = ", ".join(v3(p) for p in pts)

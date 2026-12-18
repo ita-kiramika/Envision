@@ -119,3 +119,15 @@ def test_usdz_declares_anchoring_schema():
         assert 'prepend apiSchemas = ["Preliminary_AnchoringAPI"]' in usda
         assert f'uniform token preliminary:planeAnchoring:alignment = "{align}"' in usda
         assert 'uniform token preliminary:anchoring:type = "plane"' in usda
+
+
+def test_usdz_wall_card_lies_in_the_wall_anchor_plane():
+    """Quick Look's wall anchor has Y out of the wall, so the card lies in X-Z, face toward +Y, top toward -Z."""
+    usda = ar._usda(0.2, 0.4, wall=True)
+    pts = usda.split("point3f[] points = [")[1].split("]")[0]
+    corners = [tuple(float(v) for v in c.strip(" ()").split(",")) for c in pts.split("), (")]
+    assert all(abs(c[1]) < 1e-9 for c in corners)
+    assert {round(c[2], 5) for c in corners} == {0.2, -0.2}
+    assert "normal3f[] normals = [(0.00000, 1.00000, 0.00000)" in usda
+    assert corners[2][2] < 0 and corners[3][2] < 0  # top of the picture (st v = 1)
+    assert 'alignment = "vertical"' in usda

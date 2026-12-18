@@ -23,6 +23,8 @@ export function arFileUrl(server: string, ext: 'glb' | 'usdz', p: Product, aspec
   });
   if (p.kind === 'wall') q.set('wall', '1');
   else if (isFlat(p)) q.set('flat', '1');
+  // Bump when the AR file changes, so phones don't reuse a copy they kept from before.
+  q.set('v', '3');
   return `${server}/api/ar/piece.${ext}?${q}`;
 }
 

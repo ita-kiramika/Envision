@@ -305,4 +305,4 @@ async def ar_piece(request: Request, ext: str, img: str, w: float, h: float, wal
         raise HTTPException(400, str(e))
     except Exception:
         raise HTTPException(502, "Couldn't load that piece.")
-    return Response(data, media_type=AR_TYPES[ext], headers={"cache-control": "public, max-age=86400"})
+    return Response(data, media_type=AR_TYPES[ext], headers={"cache-control": "public, max-age=3600"})
