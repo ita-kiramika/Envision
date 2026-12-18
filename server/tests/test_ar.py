@@ -109,3 +109,13 @@ def test_flat_piece_lies_on_the_table():
     assert acc["max"][2] - acc["min"][2] == pytest.approx(10 * 0.0254, rel=1e-4)
     z = zipfile.ZipFile(io.BytesIO(ar.build_usdz(_png(), 16, 10, flat=True)))
     assert "(0.00000, 1.00000, 0.00000)" in z.read("piece.usda").decode()
+
+
+def test_usdz_declares_anchoring_schema():
+    """AR Quick Look only honours wall anchoring when the anchoring schema is applied."""
+    for wall, align in ((True, "vertical"), (False, "horizontal")):
+        data = ar.build_usdz(_png(), 10, 20, wall)
+        usda = zipfile.ZipFile(io.BytesIO(data)).read("piece.usda").decode()
+        assert 'prepend apiSchemas = ["Preliminary_AnchoringAPI"]' in usda
+        assert f'uniform token preliminary:planeAnchoring:alignment = "{align}"' in usda
+        assert 'uniform token preliminary:anchoring:type = "plane"' in usda

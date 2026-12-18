@@ -12,15 +12,20 @@ POST /api/enhance        photo -> cleaned-up photo (JPEG). The web app brightens
                          browser; this server version is kept for future use.
 GET  /api/health
 
-Catalog and consult requests live in Supabase, not here. This server stores nothing.
+POST /api/ar/card + GET /api/ar/card/<id>.usdz|glb   a framed wall piece drawn in the browser, for phone AR
+
+Catalog and consult requests live in Supabase, not here. This server stores no customer data;
+framed AR cards (pictures of Kiramika pieces in a frame) are kept in memory for two hours.
 Run: uvicorn app.main:app --reload --port 7860
 """
 from __future__ import annotations
 
+import io
 import json
 import os
+import secrets
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 
 import cv2
 import numpy as np
@@ -29,6 +34,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.concurrency import run_in_threadpool
 
+from PIL import Image
 from pydantic import BaseModel
 
 from . import ar, cutout, depth, generative, imaging, scene, size
@@ -203,6 +209,7 @@ class CutoutIn(BaseModel):
     boxes: list[list[float]] | None = None  # boxes around the piece, as fractions of the photo
     set: bool | None = None  # False: one piece, keep only the main object; True: a set, keep every part
     flat: bool | None = None  # True: a print, painting or photograph, so a flat rectangle, never a cut-out shape
+    strong: bool = False  # True: use the full background model (slower, cleaner edges)
 
 
 @app.post("/api/cutout")
@@ -211,19 +218,73 @@ async def make_cutout(request: Request, body: CutoutIn):
     try:
         raw = await run_in_threadpool(cutout.fetch_store_image, body.image_url)
         if body.boxes and body.kind == "wall":
-            webp, how = await run_in_threadpool(cutout.make_box_crop, raw, body.boxes[0]), "crop"
+            how = "corners" if len(body.boxes[0]) == 8 else "crop"
+            webp = await run_in_threadpool(cutout.make_box_crop, raw, body.boxes[0], 1200, body.aspect)
         elif body.boxes:
             webp, how = await run_in_threadpool(cutout.make_box_cutout, raw, body.boxes), "box"
-        elif body.kind == "wall":
-            webp, how = await run_in_threadpool(cutout.make_wall_cutout, raw, 1200, body.aspect, body.flat)
         else:
-            webp, how = await run_in_threadpool(cutout.make_cutout, raw, 900, body.set), "shape"
+
+            def run():
+                with cutout.strong(body.strong):
+                    if body.kind == "wall":
+                        return cutout.make_wall_cutout(raw, 1200, body.aspect, body.flat)
+                    return cutout.make_cutout(raw, 900, body.set), "shape"
+
+            webp, how = await run_in_threadpool(run)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return Response(webp, media_type="image/webp", headers={"x-cutout": how})
 
 
 AR_TYPES = {"glb": "model/gltf-binary", "usdz": "model/vnd.usdz+zip"}
+
+# Framed cards: the browser draws the piece in the frame the customer picked and sends it here, and
+# the phone's AR viewer then fetches /api/ar/card/<id>.usdz (or .glb). Kept in memory for two hours.
+_CARDS: "OrderedDict[str, tuple[float, bytes, float, float]]" = OrderedDict()
+CARD_TTL = 2 * 3600
+CARD_LIMIT = 200
+CARD_MAX_BYTES = 8 * 1024 * 1024
+
+
+def _prune_cards(now: float):
+    while _CARDS and (len(_CARDS) > CARD_LIMIT or now - next(iter(_CARDS.values()))[0] > CARD_TTL):
+        _CARDS.popitem(last=False)
+
+
+@app.post("/api/ar/card")
+async def ar_card_upload(request: Request, w: float = Form(...), h: float = Form(...), image: UploadFile = File(...)):
+    """Keep a framed wall piece the browser drew, so the phone can open it in AR. Returns its id."""
+    _limit(request, per_minute=20)
+    data = await image.read(CARD_MAX_BYTES + 1)
+    if len(data) > CARD_MAX_BYTES:
+        raise HTTPException(413, "That picture is too large.")
+    try:
+        ar._check(w, h)
+        im = Image.open(io.BytesIO(data)).convert("RGBA")
+        im.thumbnail((ar.CARD_MAX_SIDE, ar.CARD_MAX_SIDE))
+        out = io.BytesIO()
+        im.save(out, "PNG", optimize=True)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception:
+        raise HTTPException(400, "We couldn't read that picture.")
+    now = time.time()
+    _prune_cards(now)
+    cid = secrets.token_urlsafe(16)
+    _CARDS[cid] = (now, out.getvalue(), w, h)
+    return {"id": cid}
+
+
+@app.get("/api/ar/card/{cid}.{ext}")
+async def ar_card(cid: str, ext: str):
+    """A framed card made by /api/ar/card, as .usdz for iPhone or .glb for Android. It always hangs on a wall."""
+    c = _CARDS.get(cid)
+    if ext not in AR_TYPES or not c or time.time() - c[0] > CARD_TTL:
+        raise HTTPException(404, "This view has expired. Please open it again from Envision.")
+    _, png, w, h = c
+    build = ar.build_glb if ext == "glb" else ar.build_usdz
+    data = await run_in_threadpool(build, png, w, h, True, False)
+    return Response(data, media_type=AR_TYPES[ext], headers={"cache-control": "private, max-age=3600"})
 
 
 @app.get("/api/ar/piece.{ext}")

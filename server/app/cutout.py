@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 _session = None
+_strong = None
 _sam = None
 _lock = threading.Lock()
 _sam_lock = threading.Lock()
@@ -37,12 +38,58 @@ def _rembg():
     return _session
 
 
+# The full BiRefNet (MIT licence too): slower and needs more memory, but cleaner edges on glaze,
+# handles and thin parts. Used when Kiramika asks for a cutout again from admin.
+STRONG_MODEL = os.environ.get("CUTOUT_STRONG_MODEL", "birefnet-general")
+_strong_lock = threading.Lock()
+# One strong run at a time: the full model is big for the small server.
+_strong_run = threading.Lock()
+_use_strong = threading.local()
+
+
+def _strong_session():
+    global _strong
+    with _strong_lock:
+        if _strong is None:
+            from rembg import new_session
+
+            try:
+                _strong = new_session(STRONG_MODEL)
+            except Exception:  # noqa: BLE001 - no download: fall back to the lite model
+                _strong = _rembg()
+    return _strong
+
+
+class strong:
+    """with strong(True): cutouts in this thread use the full model."""
+
+    def __init__(self, on: bool):
+        self.on = bool(on)
+
+    def __enter__(self):
+        self.prev = getattr(_use_strong, "on", False)
+        _use_strong.on = self.on
+        if self.on:
+            _strong_run.acquire()
+        return self
+
+    def __exit__(self, *exc):
+        if self.on:
+            _strong_run.release()
+        _use_strong.on = self.prev
+        return False
+
+
+def _session_now():
+    return _strong_session() if getattr(_use_strong, "on", False) else _rembg()
+
+
 def _mask(rgb: np.ndarray) -> np.ndarray:
     """0-255 mask of the main subject, from the background remover."""
     from PIL import Image
     from rembg import remove
 
-    return np.array(remove(Image.fromarray(rgb), session=_rembg(), only_mask=True))
+    return np.array(remove(Image.fromarray(rgb), session=_session_now(), only_mask=True))
 
 
 def _cut(rgb: np.ndarray) -> np.ndarray:
@@ -50,7 +97,7 @@ def _cut(rgb: np.ndarray) -> np.ndarray:
     from PIL import Image
     from rembg import remove
 
-    return np.array(remove(Image.fromarray(rgb), session=_rembg()))
+    return np.array(remove(Image.fromarray(rgb), session=_session_now()))
 
 
 def _sam_session():
@@ -187,11 +234,22 @@ def make_box_cutout(raw: bytes, boxes: list[list[float]], height: int = 900) -> 
     return _webp(rgba, height)
 
 
-def make_box_crop(raw: bytes, box: list[float], height: int = 1200) -> bytes:
+def make_box_crop(raw: bytes, box: list[float], height: int = 1200, aspect: float | None = None) -> bytes:
     """Wall art: the box Kiramika drew is the piece's edge, so crop to it exactly.
-    Works where finding the edge fails, like a white panel on a white wall."""
+    Works where finding the edge fails, like a white panel on a white wall.
+    Eight numbers instead of four are the piece's corners (top-left, top-right, bottom-right,
+    bottom-left, each x then y as fractions of the photo): a piece photographed at an angle
+    is straightened to face front."""
     from PIL import Image
 
+    if len(box) == 8:
+        src = Image.open(io.BytesIO(raw)).convert("RGB")
+        W, H = src.size
+        pts = np.float32([[min(1.0, max(0.0, float(box[i]))) * W, min(1.0, max(0.0, float(box[i + 1]))) * H] for i in (0, 2, 4, 6)])
+        q = _order(pts)
+        if cv2.contourArea(q) < 0.0004 * W * H:
+            raise ValueError("The corners are too close together.")
+        return _webp(_straighten(np.array(src), q, height, aspect), height)
     if len(box) != 4:
         raise ValueError("Each box needs four numbers.")
     src = Image.open(io.BytesIO(raw)).convert("RGB")

@@ -331,3 +331,63 @@ def test_one_shape_far_from_the_listing_shape_is_not_used(monkeypatch):
     monkeypatch.setattr(cutout, "_echoed_outside", lambda rgb, m: False)
     out, how = cutout.make_wall_cutout(_jpg(img), 400, 1.0)
     assert how == "full"
+
+
+def test_framed_ar_card_round_trip(client):
+    import io as _io
+    import zipfile as _zip
+
+    from PIL import Image as _Image
+
+    b = _io.BytesIO()
+    _Image.new("RGBA", (300, 400), (20, 20, 20, 255)).save(b, "PNG")
+    r = client.post("/api/ar/card", data={"w": "15", "h": "20"}, files={"image": ("card.png", b.getvalue(), "image/png")})
+    assert r.status_code == 200
+    cid = r.json()["id"]
+    u = client.get(f"/api/ar/card/{cid}.usdz")
+    assert u.status_code == 200 and u.headers["content-type"].startswith("model/vnd.usdz")
+    assert 'alignment = "vertical"' in _zip.ZipFile(_io.BytesIO(u.content)).read("piece.usda").decode()
+    g = client.get(f"/api/ar/card/{cid}.glb")
+    assert g.status_code == 200 and g.content[:4] == b"glTF"
+    assert client.get("/api/ar/card/nope.usdz").status_code == 404
+
+
+def test_framed_ar_card_rejects_bad_size(client):
+    import io as _io
+
+    from PIL import Image as _Image
+
+    b = _io.BytesIO()
+    _Image.new("RGBA", (10, 10)).save(b, "PNG")
+    r = client.post("/api/ar/card", data={"w": "900", "h": "20"}, files={"image": ("card.png", b.getvalue(), "image/png")})
+    assert r.status_code == 400
+
+
+def test_corner_crop_straightens_angled_wall_art():
+    import io
+
+    from PIL import Image
+
+    from app import cutout
+
+    img = np.full((400, 600, 3), 230, np.uint8)
+    quad = np.array([[150, 60], [470, 100], [460, 340], [140, 360]], np.int32)
+    cv2.fillPoly(img, [quad], (30, 60, 160))
+    box = [v / s for x, y in quad for v, s in ((x, 600), (y, 400))]
+    out = Image.open(io.BytesIO(cutout.make_box_crop(_jpg(img), box, height=200, aspect=1.2))).convert("RGB")
+    a = np.array(out).astype(int)
+    assert abs(out.width / out.height - 1.2) < 0.05
+    # all of it is the painted blue, none of the grey wall
+    assert (np.abs(a - [30, 60, 160]).sum(2) < 60).mean() > 0.97
+
+
+def test_strong_flag_uses_full_model(monkeypatch):
+    from app import cutout
+
+    used = []
+    monkeypatch.setattr(cutout, "_rembg", lambda: used.append("lite") or "lite")
+    monkeypatch.setattr(cutout, "_strong_session", lambda: used.append("full") or "full")
+    assert cutout._session_now() == "lite"
+    with cutout.strong(True):
+        assert cutout._session_now() == "full"
+    assert cutout._session_now() == "lite"

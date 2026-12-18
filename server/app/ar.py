@@ -19,6 +19,8 @@ from PIL import Image
 
 INCH = 0.0254
 MAX_SIDE = 1024
+# Framed cards made in the browser: kept a short while so the phone's AR viewer can fetch them.
+CARD_MAX_SIDE = 2048
 ALLOWED_HOSTS = {
     h.strip()
     for h in os.environ.get(
@@ -37,6 +39,7 @@ def fetch_cutout(url: str) -> bytes:
 
 
 def texture_png(raw: bytes) -> bytes:
+    """The picture for the card: RGBA PNG, at most MAX_SIDE on its long side."""
     im = Image.open(io.BytesIO(raw)).convert("RGBA")
     im.thumbnail((MAX_SIDE, MAX_SIDE))
     out = io.BytesIO()
@@ -142,14 +145,15 @@ def _usda(w: float, h: float, wall: bool, flat: bool = False) -> str:
 )
 
 def Xform "Piece" (
+    prepend apiSchemas = ["Preliminary_AnchoringAPI"]
     assetInfo = {{
         string name = "Piece"
     }}
     kind = "component"
 )
 {{
-    token preliminary:anchoring:type = "plane"
-    token preliminary:planeAnchoring:alignment = "{align}"
+    uniform token preliminary:anchoring:type = "plane"
+    uniform token preliminary:planeAnchoring:alignment = "{align}"
 
     def Mesh "Card"
     {{

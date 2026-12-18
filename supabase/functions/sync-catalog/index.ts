@@ -274,7 +274,8 @@ async function makeCutouts(db: SupabaseClient, limit: number, onlyId?: string) {
           headers: { "Content-Type": "application/json" },
           // boxes: Kiramika marked the piece in the photo, so only what's inside is cut out.
           // set: a single piece keeps only the main object, so props beside it drop out.
-          body: JSON.stringify({ image_url: `${photo}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect, boxes, set: isSet(p.name as string), flat: p.kind === "wall" && isFlat(p.name as string) }),
+          // strong: asked for again from admin, so use the full model (slower, cleaner edges).
+          body: JSON.stringify({ image_url: `${photo}/v1/fit/w_1800,h_1800,q_95/file.png`, kind: p.kind, aspect, boxes, set: isSet(p.name as string), flat: p.kind === "wall" && isFlat(p.name as string), strong: !!onlyId }),
         });
         // The photo tool is small: when it's busy or restarting, wait and ask once more.
         let r = await ask().catch(() => null);
