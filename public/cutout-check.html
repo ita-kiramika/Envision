@@ -7,25 +7,36 @@
 <style>
 body{font:12px system-ui;margin:8px;background:#eee}
 .row{display:flex;gap:8px;margin-bottom:10px;align-items:flex-start}
-.cell{background:repeating-conic-gradient(#f0a 0 25%,#0cf 0 50%) 0 0/20px 20px;width:var(--w,300px);height:var(--h,300px);display:flex;align-items:center;justify-content:center}
-.cell img{max-width:100%;max-height:100%}
-.lab{width:120px;word-break:break-all}
+.cell{background:repeating-conic-gradient(#f0a 0 25%,#0cf 0 50%) 0 0/20px 20px;width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center}
+.cell img{max-width:var(--s);max-height:var(--s);display:block}
+.src{background:#fff}
+.g{position:relative;display:inline-block}
+.g::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:
+  linear-gradient(90deg,transparent calc(50% - 1px),#f00 calc(50% - 1px),#f00 calc(50% + 1px),transparent calc(50% + 1px)),
+  linear-gradient(0deg,transparent calc(50% - 1px),#f00 calc(50% - 1px),#f00 calc(50% + 1px),transparent calc(50% + 1px)),
+  repeating-linear-gradient(90deg,rgba(255,0,0,.75) 0 1px,transparent 1px 10%),
+  repeating-linear-gradient(0deg,rgba(255,0,0,.75) 0 1px,transparent 1px 10%);}
+.lab{font-weight:600;margin:2px 0}
 </style>
 </head>
 <body>
 <div id="out"></div>
 <script>
-// ?u=url|url;url|url  rows separated by ';', images in a row by '|'. &s=size in px.
+// ?u=label|url|url;label|url|url  rows by ';'. The first image of a row gets a 10% grid. &s=size in px.
 const q = new URLSearchParams(location.search);
-const s = q.get('s') || '300';
-document.documentElement.style.setProperty('--w', s + 'px');
-document.documentElement.style.setProperty('--h', s + 'px');
+document.documentElement.style.setProperty('--s', (q.get('s') || '300') + 'px');
 const out = document.getElementById('out');
 for (const row of (q.get('u') || '').split(';').filter(Boolean)) {
+  const [label, ...urls] = row.split('|');
+  const l = document.createElement('div'); l.className = 'lab'; l.textContent = label; out.appendChild(l);
   const r = document.createElement('div'); r.className = 'row';
-  row.split('|').forEach((u, i) => {
-    const c = document.createElement('div'); c.className = 'cell';
-    const im = document.createElement('img'); im.src = u; c.appendChild(im); r.appendChild(c);
+  urls.forEach((u, i) => {
+    const c = document.createElement('div'); c.className = 'cell' + (i === 0 && q.has('grid') ? ' src' : '');
+    const im = document.createElement('img'); im.src = u;
+    if (i === 0 && q.has('grid')) { const g = document.createElement('span'); g.className = 'g'; g.appendChild(im); c.appendChild(g); }
+    else c.appendChild(im);
+    r.appendChild(c);
   });
   out.appendChild(r);
 }
