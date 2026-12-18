@@ -37,6 +37,20 @@ export async function signInWithGoogle() {
   if (error) throw error;
 }
 
+/**
+ * Google's web client id for the "Sign in with Google" button. It is public (Google shows it in
+ * every sign-in), not a secret. Empty means the button falls back to the redirect sign-in.
+ */
+export const GOOGLE_CLIENT_ID = ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim();
+
+/** Finish a sign-in from Google's own button, which hands back an ID token instead of redirecting. */
+export async function signInWithGoogleToken(token: string, nonce: string) {
+  const c = db();
+  if (!c) throw new Error('Sign-in is not available right now.');
+  const { error } = await c.auth.signInWithIdToken({ provider: 'google', token, nonce });
+  if (error) throw error;
+}
+
 export async function signOut() {
   await db()?.auth.signOut();
 }

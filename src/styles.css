@@ -184,6 +184,8 @@ textarea { resize: vertical; }
 .account-card > div { flex: 1 1 260px; }
 .g-btn { display: inline-flex; align-items: center; gap: 8px; background: #fff; }
 .g-mark { flex: none; }
+.g-official { min-height: 40px; display: inline-flex; align-items: center; }
+.continue-pc .g-official { min-height: 32px; }
 .saved-rooms { margin-top: 18px; }
 .saved-rooms ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .saved-rooms li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: #fff; }
