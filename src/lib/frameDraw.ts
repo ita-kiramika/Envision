@@ -39,7 +39,8 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     for (const l of grain.lines) shapes.push({ k: 'line', pts: l.pts, color: look.grain, width: l.width, alpha: l.opacity });
     for (const sd of grain.sides) shapes.push({ k: 'fill', pts: sd.pts, color: sd.color, alpha: sd.opacity });
     for (const [a, b] of grain.miters) shapes.push({ k: 'line', pts: [a, b], color: look.edge, width: pxPerIn * 0.025, alpha: 0.7 });
-    shapes.push({ k: 'line', pts: outer, color: look.edge, width: pxPerIn * 0.06, closed: true });
+    // The outer edge line sits just inside the frame's outline, so the face stays exactly 3/8" wide.
+    shapes.push({ k: 'line', pts: ring(float + FACE_IN - 0.015), color: look.edge, width: pxPerIn * 0.03, closed: true });
     // The wood panel behind the piece sits deep inside the frame, so it reads much darker than the
     // 3/8" face; otherwise face and float merge into one band that looks twice as thick (Kiramika, Dec 18).
     shapes.push({ k: 'fill', pts: gap, color: look.gap });
@@ -48,7 +49,9 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     // The frame's inner wall throws a shadow onto the panel, mostly from the top and left,
     // and a crisp dark line marks where the frame ends and the panel begins.
     softFloatShadows(shapes, ring, gap, pxPerIn, float);
-    shapes.push({ k: 'line', pts: gap, color: look.edge, width: Math.max(1, pxPerIn * 0.05), closed: true, alpha: 0.95 });
+    // Drawn on the face's side of the edge, so the float shows at its full width: 1/8" is a third of the 3/8" face.
+    const lineW = Math.max(1, pxPerIn * 0.025);
+    shapes.push({ k: 'line', pts: ring(float + lineW / pxPerIn / 2), color: look.edge, width: lineW, closed: true, alpha: 0.95 });
     return { outer, shapes };
   }
 
