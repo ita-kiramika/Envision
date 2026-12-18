@@ -34,6 +34,7 @@ for (const row of (q.get('u') || '').split(';').filter(Boolean)) {
   urls.forEach((u, i) => {
     const c = document.createElement('div'); c.className = 'cell' + (i === 0 && q.has('grid') ? ' src' : '');
     const im = document.createElement('img'); im.src = u;
+    im.onload = () => { const S = +(q.get('s') || 300), k = Math.min(S / im.naturalWidth, S / im.naturalHeight); im.style.width = Math.round(im.naturalWidth * k) + 'px'; im.style.height = Math.round(im.naturalHeight * k) + 'px'; im.style.maxWidth = 'none'; im.style.maxHeight = 'none'; };
     if (i === 0 && q.has('grid')) { const g = document.createElement('span'); g.className = 'g'; g.appendChild(im); c.appendChild(g); }
     else c.appendChild(im);
     r.appendChild(c);
