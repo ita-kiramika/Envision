@@ -48,7 +48,7 @@ export function ProductDetails({ product: p, onClose, onAdd, onInRoom, placedOnc
           )}
           {canFloat(p) && (
             <p className="note">
-              <b>Floating frame by Thames Workshop:</b> you can try this piece in a pine, cherry, maple or walnut floating frame on your photo, with a 1/8", 3/8" or 3" float. {frameWords(p)} with a 1/8" float. Frames are ordered through a live consult.{' '}
+              <b>Floating frame by Thames Workshop:</b> you can try this piece in a pine, cherry, maple or walnut floating frame on your photo, with a 1/8", 3/8" or 2" float. {frameWords(p)} with a 1/8" float. Frames are ordered through a live consult.{' '}
               <ThamesCredit lead="About" />
             </p>
           )}

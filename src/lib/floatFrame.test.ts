@@ -7,10 +7,11 @@ const canvas = (h: number, w: number, extra: Partial<Product> = {}): Product => 
 });
 
 describe('floating frames', () => {
-  it('offers 1/8, 3/8 and 3 inch floats, and moves an old 2 inch float to 3/8', () => {
-    expect(knownFloat(2)).toBe(0.375);
+  it('offers 1/8, 3/8 and 2 inch floats, and moves a 3 inch save to 2', () => {
+    expect(knownFloat(2)).toBe(2);
+    expect(knownFloat(0.375)).toBe(0.375);
     expect(knownFloat(0.125)).toBe(0.125);
-    expect(knownFloat(3)).toBe(3);
+    expect(knownFloat(3)).toBe(2);
     expect(knownFloat(undefined)).toBeUndefined();
   });
 
