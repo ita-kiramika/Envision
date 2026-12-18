@@ -104,6 +104,9 @@ export function ConsultForm({ pieces, editRequests, getImage, getRoom, frames = 
             </label>
             {/* honeypot, hidden from people */}
             <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={(e) => set('website', e.target.value)} />
+            <p className="note small">
+              How we use what you send: <a href="/privacy/" target="_blank" rel="noopener">privacy policy</a>.
+            </p>
             {err && <p className="error">{err}</p>}
             <div className="row wrapgap">
               <button className="btn primary" disabled={state === 'sending'}>

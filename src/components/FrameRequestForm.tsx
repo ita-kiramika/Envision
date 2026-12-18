@@ -136,6 +136,9 @@ export function FrameRequestForm({ pieces, frames, getImage, getRoom, onConsult,
               </p>
             )}
             <p className="note small">Nothing is charged now: we'll send you a separate payment form.</p>
+            <p className="note small">
+              How we use what you send: <a href="/privacy/" target="_blank" rel="noopener">privacy policy</a>.
+            </p>
             {err && <p className="error">{err}</p>}
             <div className="row wrapgap">
               <button className="btn primary" disabled={state === 'sending'}>
