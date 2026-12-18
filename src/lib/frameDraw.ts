@@ -16,6 +16,9 @@ export type Shape =
 export interface FrameDrawing { outer: Pt[]; shapes: Shape[] }
 
 /** Light falls from above: top lightest, bottom darkest. Alphas per side: top, right, bottom, left. */
+/** Below this float the space reads as a shadow, not as wood. */
+const NARROW_FLOAT_IN = 0.5;
+
 const shade = (top: number, right: number, bottom: number, left: number) => [
   { color: '#ffffff', alpha: top },
   { color: '#000000', alpha: right },
@@ -43,9 +46,15 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     shapes.push({ k: 'line', pts: ring(float + FACE_IN - 0.015), color: look.edge, width: pxPerIn * 0.03, closed: true });
     // The wood panel behind the piece sits deep inside the frame, so it reads much darker than the
     // 3/8" face; otherwise face and float merge into one band that looks twice as thick (Kiramika, Dec 18).
+    // A narrow float (1/8") reads as a dark shadow line between piece and frame, with no grain;
+    // a wide float (2") shows the deeper wood panel with its grain (Kiramika, Dec 18).
     shapes.push({ k: 'fill', pts: gap, color: look.gap });
-    shapes.push({ k: 'fill', pts: gap, color: '#2b1a10', alpha: 0.42 });
-    for (const l of backingGrain(gap, pxPerIn, `${pl.uid}-${pl.frame}`)) shapes.push({ k: 'line', pts: l.pts, color: look.grain, width: l.width, alpha: Math.min(1, l.opacity) });
+    if (float < NARROW_FLOAT_IN) {
+      shapes.push({ k: 'fill', pts: gap, color: '#120b07', alpha: 0.85 });
+    } else {
+      shapes.push({ k: 'fill', pts: gap, color: '#2b1a10', alpha: 0.42 });
+      for (const l of backingGrain(gap, pxPerIn, `${pl.uid}-${pl.frame}`)) shapes.push({ k: 'line', pts: l.pts, color: look.grain, width: l.width, alpha: Math.min(1, l.opacity) });
+    }
     // The frame's inner wall throws a shadow onto the panel, mostly from the top and left,
     // and a crisp dark line marks where the frame ends and the panel begins.
     softFloatShadows(shapes, ring, gap, pxPerIn, float);
