@@ -2,7 +2,8 @@
 FROM python:3.12-slim
 RUN useradd -m -u 1000 user
 WORKDIR /home/user/app
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# torch 2.16 dropped torch.jit.load, which the LaMa photo cleanup model needs.
+RUN pip install --no-cache-dir "torch<2.16" "torchvision<0.31" --index-url https://download.pytorch.org/whl/cpu
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 ADD --chown=user https://github.com/enesmsahin/simple-lama-inpainting/releases/download/v0.1.0/big-lama.pt /home/user/models/big-lama.pt

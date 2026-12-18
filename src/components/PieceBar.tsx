@@ -34,6 +34,9 @@ const STEP = 3;
 /** Controls that float next to the piece the person tapped on their photo. */
 export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, ref) {
   const [note, setNote] = useState('');
+  // Phones: the frame options open only when asked, so the photo and its handles stay in reach.
+  const [more, setMore] = useState(false);
+  const framed = !!(p.placed.frame || p.placed.framing);
   const n = p.placed.nudge;
   const drag = useRef<{ x: number; y: number; id: number } | null>(null);
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -57,7 +60,7 @@ export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, r
     p.onMoveBy(v[0], v[1]);
   };
   return (
-    <div ref={ref} className="piece-bar" style={p.style} role="toolbar" aria-label={`${p.product.name} controls`}>
+    <div ref={ref} className={`piece-bar${more ? ' more' : ''}`} style={p.style} role="toolbar" aria-label={`${p.product.name} controls`}>
       <div className={`pb-head${p.onMoveBy ? ' movable' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {p.onMoveBy && (
           <span className="pb-grip" role="button" tabIndex={0} aria-label="Move these controls. Drag, or use the arrow keys." title="Drag to move this box" onKeyDown={key}>
@@ -104,6 +107,15 @@ export const PieceBar = forwardRef<HTMLDivElement, Props>(function PieceBar(p, r
             <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
             <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
           </Tool>
+        )}
+        {(p.onFrame || p.onFraming) && (
+          <button className={`pb-tool pb-more${framed ? ' on' : ''}`} aria-expanded={more} onClick={() => setMore((m) => !m)}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="1" />
+              <rect x="7" y="7" width="10" height="10" />
+            </svg>
+            <span>{more ? 'Hide frame' : framed ? 'Frame on' : 'Frame'}</span>
+          </button>
         )}
         {p.onDetails && (
           <Tool label="Details" onClick={p.onDetails}>

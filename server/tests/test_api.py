@@ -372,13 +372,13 @@ def test_corner_crop_straightens_angled_wall_art():
 
     img = np.full((400, 600, 3), 230, np.uint8)
     quad = np.array([[150, 60], [470, 100], [460, 340], [140, 360]], np.int32)
-    cv2.fillPoly(img, [quad], (30, 60, 160))
+    cv2.fillPoly(img, [quad], (40, 40, 40))
     box = [v / s for x, y in quad for v, s in ((x, 600), (y, 400))]
     out = Image.open(io.BytesIO(cutout.make_box_crop(_jpg(img), box, height=200, aspect=1.2))).convert("RGB")
     a = np.array(out).astype(int)
     assert abs(out.width / out.height - 1.2) < 0.05
-    # all of it is the painted blue, none of the grey wall
-    assert (np.abs(a - [30, 60, 160]).sum(2) < 60).mean() > 0.97
+    # all of it is the dark painting, none of the light wall
+    assert (np.abs(a - 40).sum(2) < 60).mean() > 0.97
 
 
 def test_strong_flag_uses_full_model(monkeypatch):

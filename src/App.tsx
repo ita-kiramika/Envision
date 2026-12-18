@@ -30,9 +30,12 @@ import { initialProductIds } from './lib/embed';
 import { AI_URL, fetchDepth, fetchSizeGuess, fetchHiddenFilters, fetchProducts, fetchScene, removeMarked, innerAspect, trimCutout, canAddAnother } from './lib/api';
 import { composeRoom, removalMask } from './lib/roomDrawing';
 import { furnitureSurfaces, guessPpi, mainTop, withRiders, type Furniture, type RoomScene } from './lib/roomScene';
-import { arWay, openInRoom } from './lib/ar';
+import { arWay } from './lib/ar';
+import type { ArFrame } from './lib/arCard';
+import { ArSheet } from './components/ArSheet';
 import { shopLink } from './lib/shopLink';
 import { SavedNudge } from './components/SavedNudge';
+import { ContinueOnComputer, REOPEN_KEY } from './components/ContinueOnComputer';
 import { CartIcon, CartWindow } from './components/CartWindow';
 import { labeled, pieceSizePx, ppiAt } from './lib/scale';
 import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/placement';
@@ -148,6 +151,8 @@ export default function App() {
   /** Requests sent from this device, with any room Kiramika curated. */
   const [myRequests, setMyRequests] = useState<MyRequest[]>([]);
   const account = useAccount();
+  /** Phones and tablets: offer to finish the room on a computer. */
+  const touch = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, []);
   useEffect(() => {
     const load = () => fetchMyRequests().then(setMyRequests, () => {});
     load();
@@ -212,12 +217,15 @@ export default function App() {
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const way = useMemo(() => (AI_URL ? arWay() : null), []);
+  /** The AR sheet: frame choice before the phone's AR view, then cart / saved room / new room. */
+  const [arSheet, setArSheet] = useState<{ id: string; from: string; initial?: ArFrame } | null>(null);
+  /** A piece chosen in the AR sheet, waiting for its room's photo. */
+  const [queued, setQueued] = useState<{ id: string; f: ArFrame } | null>(null);
   const inRoom = way
     ? (id: string, from = 'piece bar') => {
-        const pr = byId.get(id);
-        if (!pr) return;
-        track('ar_open', id, { way, from });
-        openInRoom(way, AI_URL, pr, aspects[id] ?? 0.6);
+        if (!byId.get(id)) return;
+        const q = placed.find((x) => x.uid === selected && x.productId === id) ?? placed.find((x) => x.productId === id);
+        setArSheet({ id, from, initial: q ? { frame: q.frame, float: q.float, framing: q.framing } : undefined });
       }
     : undefined;
   const placedProducts = useMemo(
@@ -450,7 +458,7 @@ export default function App() {
     return pr ? pieceSizePx(pr, aspects[pr.id] ?? 0.6, q.y, labeled(cals), q.nudge, ppiForPieceOrGuess(depthMap, q.x, q.y, cals, guess)) : null;
   };
 
-  const addPiece = (productId: string) => {
+  const addPiece = (productId: string, extra: ArFrame = {}) => {
     if (!room) return;
     // A one-of-a-kind piece goes in the photo once: asking again just selects it.
     const already = placed.filter((q) => q.productId === productId);
@@ -477,12 +485,29 @@ export default function App() {
       });
       ({ x, y } = findSpot(size, wall, { x, y }, taken, room));
     } else x = room.width * (0.35 + ((placed.length * 0.15) % 0.45));
-    const p: Placed = { uid: uid(), productId, x, y, nudge: 0 };
+    const p: Placed = { uid: uid(), productId, x, y, nudge: 0, ...extra };
     setPlaced((l) => [...l, p]);
     setSelected(p.uid);
     track('piece_added', productId);
     if (wall) autoAngle(p.uid, x, y);
   };
+
+  // Back from Google sign-in started on a room: open that room again.
+  useEffect(() => {
+    if (!account.email) return;
+    const id = sessionStorage.getItem(REOPEN_KEY);
+    if (!id) return;
+    sessionStorage.removeItem(REOPEN_KEY);
+    if (roomId !== id) openSaved(id).catch(() => undefined);
+  }, [account.email]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A piece picked in the AR sheet goes into the room once its photo is in.
+  useEffect(() => {
+    if (!queued || !room || (step !== 'scale' && step !== 'place')) return;
+    const q = queued;
+    setQueued(null);
+    addPiece(q.id, q.f);
+  }, [queued, room, step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Match a wall piece to the wall's angle, read from straight lines in the photo near it. */
   const autoAngle = async (uid: string, x: number, y: number) => {
@@ -805,6 +830,16 @@ export default function App() {
 
       {step === 'photo' || !room ? (
         <>
+          {queued && byId.get(queued.id) && (
+            <div className="card queued-note">
+              <p>
+                Add a photo of your room and we'll put <b>{byId.get(queued.id)!.name}</b> in it.{' '}
+                <button className="link tight" onClick={() => setQueued(null)}>
+                  Cancel
+                </button>
+              </p>
+            </div>
+          )}
           <HowItWorks />
           <Uploader
             onPhoto={(r) => {
@@ -1069,6 +1104,7 @@ export default function App() {
                     </button>
                   </div>
                   <p className="note small">Your room is saved on this device, so you can come back to it later.</p>
+                  {touch && !isSample && <ContinueOnComputer account={account} roomId={roomId} ready={saved === 'saved'} />}
                   <div className="row wrapgap">
                     <button className="link" onClick={() => setStep(ROOM_STEP && !isSample ? 'room' : 'touchup')}>
                       {ROOM_STEP && !isSample ? DRAWING_ON ? 'Tidy up or redraw your room' : 'Tidy up your room' : 'Clean up photo'}
@@ -1163,6 +1199,33 @@ export default function App() {
           onFrame={(w, f) => setFrame(closeupPiece.uid, w, f)}
           onFraming={(f) => setFraming(closeupPiece.uid, f)}
           onClose={() => setCloseup(null)}
+        />
+      )}
+      {arSheet && way && byId.get(arSheet.id) && (
+        <ArSheet
+          key={arSheet.id}
+          product={byId.get(arSheet.id)!}
+          aspect={aspects[arSheet.id] ?? 0.6}
+          way={way}
+          server={AI_URL}
+          initial={arSheet.initial}
+          from={arSheet.from}
+          onClose={() => setArSheet(null)}
+          onSavedRoom={(roomId, f) => {
+            setArSheet(null);
+            setDetails(null);
+            setQueued({ id: arSheet.id, f });
+            openSaved(roomId);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNewRoom={(f) => {
+            setArSheet(null);
+            setDetails(null);
+            setQueued({ id: arSheet.id, f });
+            reset();
+            setStep('photo');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       )}
       {detailProduct && (

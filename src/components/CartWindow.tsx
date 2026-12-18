@@ -11,7 +11,7 @@ export function CartIcon() {
 }
 
 /** The pieces in the photo, their prices and Shop links, in a window over the page. */
-export function CartWindow({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+export function CartWindow({ onClose, children, title = 'Your pieces' }: { onClose: () => void; children: ReactNode; title?: string }) {
   const card = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -27,7 +27,7 @@ export function CartWindow({ onClose, children }: { onClose: () => void; childre
         <button className="close" onClick={onClose} aria-label="Close">
           ×
         </button>
-        <h2 id="cart-title">Your pieces</h2>
+        <h2 id="cart-title">{title}</h2>
         {children}
       </div>
     </div>

@@ -61,6 +61,10 @@ export function Uploader({ onPhoto }: { onPhoto: (r: RoomPhoto) => void }) {
         </label>
       </div>
       {!touch && <p className="note small">Or drag a photo here.</p>}
+      <p className="note small cleanup-tip">
+        Tip: to clear clutter from the photo first, use Clean Up in Apple's Photos app or Magic Eraser in Google Photos, then upload it here.
+        Those are Apple's and Google's tools, not part of Envision, and need a recent phone or computer. Leave doors and windows in: they help size your pieces.
+      </p>
       {err && <p className="error">{err}</p>}
 
       {camera && (
