@@ -33,7 +33,7 @@ import { boxAt, findSpot, pickSurface, snapToLine, surfaceLines } from './lib/pl
 import { estimateWallAngle, photoGray } from './lib/perspective';
 import { getRoom, roomsSupported, saveRoom } from './lib/rooms';
 import { setLive, track, trackVisit } from './lib/track';
-import { floatLabel, placedFramePrice, woodName, type Wood } from './lib/floatFrame';
+import { floatLabel, knownFloat, placedFramePrice, woodName, type Wood } from './lib/floatFrame';
 import { framingLabel, placedFraming, type Framing } from './lib/pictureFrame';
 
 type Step = 'photo' | 'touchup' | 'scale' | 'room' | 'place';
@@ -543,7 +543,7 @@ export default function App() {
       setScene({ of: src, data: r.scene });
     }
     setCals(r.cals);
-    setPlaced(r.placed);
+    setPlaced(r.placed.map((q) => (q.float != null ? { ...q, float: knownFloat(q.float) } : q)));
     setRoomId(r.id);
     if (r.prep) {
       setLook(r.prep.look);

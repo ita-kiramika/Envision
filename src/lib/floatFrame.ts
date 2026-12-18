@@ -36,7 +36,8 @@ export const FACE_IN = 0.375;
 /** The float: the space Thames leaves between the frame and the artwork, on every side. */
 export const FLOATS: { in: number; label: string }[] = [
   { in: 0.125, label: '1/8"' },
-  { in: 2, label: '2"' },
+  { in: 0.375, label: '3/8"' },
+  { in: 3, label: '3"' },
 ];
 export const DEFAULT_FLOAT = FLOATS[0].in;
 
@@ -44,6 +45,13 @@ export const THAMES_URL = 'https://www.thamesworkshop.com/';
 
 /** How much the frame adds to each side's length, for a float. */
 export const addIn = (float = DEFAULT_FLOAT) => 2 * (float + FACE_IN);
+
+/** A float saved before the options changed: the old 2" became 3/8" (Kiramika, Dec 18); anything else goes to the nearest option. */
+export function knownFloat(float?: number) {
+  if (float == null) return undefined;
+  if (float === 2) return 0.375;
+  return FLOATS.reduce((best, f) => (Math.abs(f.in - float) < Math.abs(best - float) ? f.in : best), FLOATS[0].in);
+}
 
 export function floatLabel(float = DEFAULT_FLOAT) {
   return FLOATS.find((f) => f.in === float)?.label ?? `${float}"`;

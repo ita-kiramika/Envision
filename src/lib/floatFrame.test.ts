@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canFloat, frameGrain, framePrice, frameOutlines, frameTier, frameWords, framedSize, placedFramePrice } from './floatFrame';
+import { canFloat, knownFloat, frameGrain, framePrice, frameOutlines, frameTier, frameWords, framedSize, placedFramePrice } from './floatFrame';
 import type { Product } from './types';
 
 const canvas = (h: number, w: number, extra: Partial<Product> = {}): Product => ({
@@ -7,6 +7,13 @@ const canvas = (h: number, w: number, extra: Partial<Product> = {}): Product => 
 });
 
 describe('floating frames', () => {
+  it('offers 1/8, 3/8 and 3 inch floats, and moves an old 2 inch float to 3/8', () => {
+    expect(knownFloat(2)).toBe(0.375);
+    expect(knownFloat(0.125)).toBe(0.125);
+    expect(knownFloat(3)).toBe(3);
+    expect(knownFloat(undefined)).toBeUndefined();
+  });
+
   it('prices a piece at the smallest size that holds it either way up', () => {
     expect(frameTier(16, 20)?.w).toBe(20);
     expect(framePrice(16, 20, 'pine')).toBe(178);
