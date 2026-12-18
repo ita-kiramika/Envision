@@ -24,7 +24,7 @@ document.getElementById('f').onchange = async (e) => {
   try {
     const r = await fetch(AI + '/api/size', { method: 'POST', body: fd });
     const j = await r.json();
-    out.textContent = 'PHOTO ' + img.width + ' ' + img.height + '\nGRID ' + j.w + ' ' + j.h + '\nMETRES ' + (j.metres || []).join(' ');
+    out.textContent = (r.ok ? '' : 'HTTP ' + r.status + ' ' + JSON.stringify(j) + '\n') + 'MODEL ' + j.model + '\nPHOTO ' + img.width + ' ' + img.height + '\nGRID ' + j.w + ' ' + j.h + '\nMETRES ' + (j.metres || []).join(' ');
   } catch (err) {
     out.textContent = 'Failed: ' + err;
   }

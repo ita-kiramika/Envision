@@ -116,8 +116,9 @@ async def size_guess(request: Request, photo: UploadFile = File(...)):
     rgb = _fit(cv2.cvtColor(await _read_image(photo), cv2.COLOR_BGR2RGB))
     try:
         return await run_in_threadpool(size.estimate, rgb)
-    except Exception:  # noqa: BLE001 - model missing or download failed; the app asks for a measurement instead
-        raise HTTPException(503, "We can't guess sizes right now.")
+    except Exception as e:  # noqa: BLE001 - model missing or download failed; the app asks for a measurement instead
+        print("size guess failed:", repr(e), flush=True)
+        raise HTTPException(503, f"We can't guess sizes right now. ({type(e).__name__}: {str(e)[:160]})")
 
 
 @app.post("/api/scene")
