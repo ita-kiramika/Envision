@@ -20,6 +20,7 @@ import { ProductDetails } from './components/ProductDetails';
 import { FrameCloseup } from './components/FrameCloseup';
 import { SavedRooms } from './components/SavedRooms';
 import { AccountCard } from './components/AccountCard';
+import { HeaderAccount } from './components/HeaderAccount';
 import { useAccount } from './lib/account';
 import { SampleRooms } from './components/SampleRooms';
 import { sampleToPhoto, ROOM_TYPES, type SampleRoom } from './lib/sampleRooms';
@@ -765,6 +766,7 @@ export default function App() {
           </a>
           <a href="https://www.kiramika.com/shop">Shop</a>
           <a href="https://www.kiramika.com/about">About</a>
+          <HeaderAccount account={account} />
         </nav>
       </header>
 
