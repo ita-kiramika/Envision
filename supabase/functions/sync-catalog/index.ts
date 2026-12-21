@@ -19,7 +19,7 @@
 // Store adapter: fetchStoreProducts() is the only Wix-specific part. Swap it when the store moves.
 // Auth: header x-sync-secret must match private.app_settings('sync_secret').
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { artistFrom, autoKind, cleanName, extractDimsText, parseDims, excerpt } from "./parse.ts";
+import { artistFrom, autoKind, cleanName, extractDimsText, orientToPhoto, parseDims, excerpt } from "./parse.ts";
 import { imageSize } from "./imagesize.ts";
 
 interface StoreProduct {
@@ -174,7 +174,9 @@ async function syncCatalog(db: SupabaseClient) {
     const kind = confirmed ? (old!.kind as "object" | "wall") : call.kind;
     const kindStatus = confirmed ? "confirmed" : call.sure ? "auto" : "guess";
     const dimsText = extractDimsText(p.description);
-    const dims = parseDims(dimsText, kind);
+    // Unlabeled "A x B" sizes follow the shape of the piece's cutout.
+    const photoAspect = old ? Number(old.cutout_aspect) || null : null;
+    const dims = orientToPhoto(parseDims(dimsText, kind), kind, photoAspect);
     const keepDims = old?.dims_status === "confirmed";
     // A photo Kiramika chose for the cutout stays chosen while it's still on the listing.
     const keepChoice = !!old?.cutout_photo && p.gallery.includes(old.cutout_photo as string);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artistFrom, autoKind, cleanName, extractDimsText, guessKind, parseDims } from '../../supabase/functions/sync-catalog/parse';
+import { artistFrom, autoKind, cleanName, extractDimsText, guessKind, orientToPhoto, parseDims } from '../../supabase/functions/sync-catalog/parse';
 
 // Real dimension lines from kiramika.com listings (Dec 2026).
 describe('parseDims extra numbers', () => {
@@ -25,7 +25,7 @@ describe('parseDims', () => {
     ['13.5h x 5d x 5w', 'object', 13.5, 5, 'labeled'],
     ['12(h) x 7(w) x 5(l)', 'object', 12, 7, 'labeled'],
     ['14.0"diameter (interior) 16"diameter (exterior) x 11.5"h', 'object', 11.5, 16, 'labeled'],
-    ['ANM1 (large) 8.5"h x 7"d; ANM2 (small white) 5.75"h x 3.5"d', 'object', 8.5, null, 'labeled'],
+    ['ANM1 (large) 8.5"h x 7"d; ANM2 (small white) 5.75"h x 3.5"d', 'object', 8.5, 7, 'labeled'],
     ['approx 11"W x 11"L x 11" H', 'object', 11, 11, 'labeled'],
     ['Object Dimensions: 10 × 4 × 6 in. (H × W × D) Display: Glass dome', 'object', 10, 4, 'labeled'],
     ['9.5 x 3.5', 'object', 9.5, 3.5, 'guess'],
@@ -103,4 +103,28 @@ describe('autoKind', () => {
   it('asks when the description points the other way', () => {
     expect(autoKind('Untitled', 'A small vase for one stem', { wall: 5, object: 0 }).sure).toBe(false);
   });
+});
+
+describe('fixes from the Dec 21 size check', () => {
+  it('reads a bare fraction as a fraction', () => expect(parseDims('10 x 8 1/4 x 3/4', 'wall').depthIn).toBe(0.75));
+  it('"d" with no width is the diameter', () => {
+    const r = parseDims('ANM1 (large) 8.5"h x 7"d', 'object');
+    expect([r.heightIn, r.widthIn, r.depthIn ?? null]).toEqual([8.5, 7, null]);
+  });
+  it('"d" beside a width is the depth', () => {
+    const r = parseDims('12h x 4d x 5w', 'object');
+    expect([r.widthIn, r.depthIn]).toEqual([5, 4]);
+  });
+  it('an empty Dimensions line has no size', () => expect(extractDimsText('Dimensions: Logistics: ships in 2 weeks')).toBeNull());
+});
+
+describe('orientToPhoto', () => {
+  const g = (h: number, w: number, d?: number) => ({ heightIn: h, widthIn: w, depthIn: d ?? null, status: 'guess' as const });
+  it('turns a wall piece written width first', () => expect(orientToPhoto(g(12.5, 18), 'wall', 0.74)).toMatchObject({ heightIn: 18, widthIn: 12.5 }));
+  it('keeps a wall piece that already matches', () => expect(orientToPhoto(g(20, 16), 'wall', 0.8)).toMatchObject({ heightIn: 20, widthIn: 16 }));
+  it('keeps a square-ish call that is not clear', () => expect(orientToPhoto(g(20.5, 22.5), 'wall', 0.95)).toMatchObject({ heightIn: 20.5, widthIn: 22.5 }));
+  it('finds an object\'s height among three numbers', () =>
+    expect(orientToPhoto(g(11.5, 1, 5), 'object', 2.3)).toMatchObject({ heightIn: 5, widthIn: 11.5, depthIn: 1 }));
+  it('never touches labeled sizes', () =>
+    expect(orientToPhoto({ heightIn: 12, widthIn: 5, depthIn: 4, status: 'labeled' }, 'object', 3)).toMatchObject({ heightIn: 12 }));
 });

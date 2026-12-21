@@ -18,7 +18,11 @@ export function extractDimsText(description: string): string | null {
   const m = d.match(
     /Dimensions?\s*(?:\((?:in|inches)\.?\))?\s*:\s*(.{1,220}?)(?=\s(?:Function|Care|Logistics|Weight|Availability|Edition|Framing|Materials?|Finish|Technique|Lead time|Fulfillment|Note)\b\s*:?|$)/i,
   );
-  return m ? m[1].trim() : null;
+  if (!m) return null;
+  const v = m[1].trim();
+  // An empty Dimensions line followed by the next field ("Dimensions: Logistics: ...") has no size.
+  if (/^(Function|Care|Logistics|Weight|Availability|Edition|Framing|Materials?|Finish|Technique|Lead time|Fulfillment|Note)\b/i.test(v)) return null;
+  return v;
 }
 
 /** "5-1/2" -> 5.5, "8 1/4" -> 8.25, "3/4" -> 0.75, "11.5" -> 11.5 */
@@ -31,7 +35,8 @@ function num(s: string): number {
   return parseFloat(t);
 }
 
-const N = String.raw`\d+(?:\.\d+)?(?:[\s-]+\d+\/\d+)?|\d+\/\d+`;
+// Mixed number first, then a bare fraction, then a plain number, so "3/4" isn't read as 3.
+const N = String.raw`\d+(?:\.\d+)?[\s-]+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?`;
 const SEP = String.raw`\s*(?:"|in\.?|”)?\s*(?:\([a-z]\))?\s*[a-z]{0,4}\s*[x×X*]\s*`;
 
 function firstGroup(text: string): number[] | null {
@@ -65,6 +70,9 @@ export function parseDims(dimsText: string | null | undefined, kind: Kind): Pars
     const dm =
       t.match(new RegExp(`(${N})\\s*"?\\s*\\(?\\s*(?:d|deep|depth|l|long|length)\\b\\)?`, 'i')) ??
       t.match(new RegExp(`(?:depth|length)\\s*:?\\s*(${N})`, 'i'));
+    // "8.5"h x 7"d" with no width: on a round piece "d" is the diameter, so it is the width.
+    const dIsDia = !wm && dm && /^\s*"?\s*\(?\s*d\b/i.test(t.slice((dm.index ?? 0) + dm[1].length));
+    if (dIsDia) return { heightIn: num(hm[1]), widthIn: num(dm![1]), depthIn: null, status: 'labeled' };
     return { heightIn: num(hm[1]), widthIn: wm ? num(wm[1]) : null, depthIn: dm ? num(dm[1]) : null, status: 'labeled' };
   }
 
@@ -77,6 +85,29 @@ export function parseDims(dimsText: string | null | undefined, kind: Kind): Pars
   if (g && g[0] > 0) return { heightIn: g[0], widthIn: g[1] ?? null, depthIn: g[2] ?? null, status: 'guess' };
 
   return { heightIn: null, widthIn: null, status: 'missing' };
+}
+
+const ln = Math.log;
+
+/**
+ * Sizes written "A x B" don't say which number is the height. When the piece's photo shows its
+ * shape, use the reading that matches it: a wall piece's first two numbers either way round, an
+ * object's numbers in any order (the rest is its depth). Only clear wins change the order, and
+ * labeled or confirmed sizes are never touched.
+ */
+export function orientToPhoto(d: ParsedDims, kind: Kind, aspect: number | null | undefined): ParsedDims {
+  if (d.status !== 'guess' || !d.heightIn || !d.widthIn || !aspect || !(aspect > 0) || !Number.isFinite(aspect)) return d;
+  const nums = kind === 'wall' ? [d.heightIn, d.widthIn] : [d.heightIn, d.widthIn, d.depthIn ?? 0].filter((n) => n > 0);
+  const err = (up: number, across: number) => Math.abs(ln(across / up) - ln(aspect));
+  const now = err(d.heightIn, d.widthIn);
+  let best = { i: 0, j: 1, e: now };
+  for (let i = 0; i < nums.length; i++)
+    for (let j = 0; j < nums.length; j++) if (i !== j && err(nums[i], nums[j]) < best.e) best = { i, j, e: err(nums[i], nums[j]) };
+  if (best.i === 0 && best.j === 1) return d;
+  if (now - best.e < (kind === 'wall' ? 0.15 : 0.2)) return d; // not clearly better: keep the listing's order
+  const rest = nums.filter((_, k) => k !== best.i && k !== best.j);
+  const depthIn = kind === 'wall' ? (d.depthIn ?? null) : (rest[0] ?? null);
+  return { heightIn: nums[best.i], widthIn: nums[best.j], depthIn, status: 'guess' };
 }
 
 const OBJECT_WORDS =
