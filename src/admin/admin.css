@@ -115,3 +115,9 @@
 .piece-rows .thumb { width: 88px; height: 88px; }
 @media (max-width: 640px) { .piece-rows li { grid-template-columns: 72px minmax(0, 1fr); } .piece-rows .thumb { width: 72px; height: 72px; } }
 .consult .tag { display: inline-block; font-size: 12px; padding: 3px 7px; border-radius: 999px; background: #f1e3c4; margin-right: 4px; font-weight: 600; }
+.choose-toggle { margin: 6px 0 0 44px; font-size: 13px; }
+.filter-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px 44px; }
+.choice-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #e6dccb; border-radius: 999px; background: #fff; font-size: 13px; color: #6b5b45; cursor: pointer; }
+.choice-chip.on { border-color: #556b2f; color: #3c2c19; background: #f4f6ee; }
+.choice-chip input { width: 15px; height: 15px; margin: 0; accent-color: #556b2f; }
+.choice-chip small { color: #968568; }

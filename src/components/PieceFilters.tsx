@@ -9,7 +9,7 @@ interface Props {
   onFilters: (f: Filters) => void;
   sort: SortKey;
   onSort: (s: SortKey) => void;
-  /** Groups Kiramika hid in admin. */
+  /** Groups, and single choices ("category:Judaica"), Kiramika hid in admin. */
   hidden: string[];
 }
 
@@ -19,7 +19,7 @@ type ListKey = 'frame' | 'category' | 'availability' | 'fulfillment' | 'artist';
 export function PieceFilters({ products, filters, onFilters, sort, onSort, hidden }: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const opts = filterOptions(products);
+  const opts = filterOptions(products, hidden);
   const n = activeCount(filters, hidden);
   const groups = FILTER_GROUPS.filter((g) => !hidden.includes(g.key)).filter((g) =>
     g.key === 'price' ? opts.priceLow != null && opts.priceHigh != null && opts.priceLow < opts.priceHigh : opts[g.key as ListKey].length > 0,

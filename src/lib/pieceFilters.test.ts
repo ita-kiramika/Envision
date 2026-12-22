@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeCount, applyFilters, filterOptions, FRAME_FRAMED, FRAME_THAMES, NO_FILTERS, sortPieces } from './pieceFilters';
+import { activeCount, applyFilters, catalogChoices, filterOptions, FRAME_FRAMED, FRAME_THAMES, NO_FILTERS, sortPieces } from './pieceFilters';
 import { priceNumber } from './api';
 import type { Product } from './types';
 
@@ -58,5 +58,27 @@ describe('piece filters', () => {
   it('reads a number from a shop price', () => {
     expect(priceNumber('$1,250.00')).toBe(1250);
     expect(priceNumber(null)).toBeUndefined();
+  });
+});
+
+describe('choices hidden in admin', () => {
+  const hidden = ['category:Ceramics', 'availability:Made to Order'];
+  it('are not offered', () => {
+    const o = filterOptions(list, hidden);
+    expect(o.category.map((c) => c.value)).toEqual(['Functional Art', 'Decorative Art', 'Wall Art']);
+    expect(o.availability.map((c) => c.value)).toEqual(['Available Now']);
+  });
+  it('do not filter or count, even if picked before they were hidden', () => {
+    const f = { ...NO_FILTERS, category: ['Ceramics'] };
+    expect(applyFilters(list, f, hidden).length).toBe(list.length);
+    expect(activeCount(f, hidden)).toBe(0);
+    expect(applyFilters(list, { ...NO_FILTERS, category: ['Ceramics', 'Wall Art'] }, hidden).map((x) => x.id)).toEqual(['print', 'canvas']);
+  });
+  it('admin still lists every choice', () => {
+    const c = catalogChoices([{ categories: ['Ceramics', 'Judaica', 'NYC Pickup'], artist: 'Ita' }, { categories: ['Judaica'], artist: 'Goldie' }]);
+    expect(c.category).toEqual([{ value: 'Ceramics', count: 1 }, { value: 'Judaica', count: 2 }]);
+    expect(c.fulfillment.map((x) => x.value)).toEqual(['NYC Pickup']);
+    expect(c.artist.map((x) => x.value)).toEqual(['Goldie', 'Ita']);
+    expect(c.frame.map((x) => x.value)).toEqual([FRAME_THAMES, FRAME_FRAMED]);
   });
 });

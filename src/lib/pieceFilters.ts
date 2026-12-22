@@ -47,6 +47,14 @@ export interface Filters {
 export const NO_FILTERS: Filters = { frame: [], category: [], availability: [], fulfillment: [], artist: [] };
 
 type ListGroup = Exclude<FilterGroup, 'price'>;
+const LIST_GROUPS = ['frame', 'category', 'availability', 'fulfillment', 'artist'] as const;
+
+/**
+ * Kiramika's hidden list (settings.hidden_filters) holds whole groups ("category") and single
+ * choices inside a group ("category:Judaica"). A hidden choice isn't offered and doesn't filter.
+ */
+export const optionKey = (g: ListGroup, value: string) => `${g}:${value}`;
+const shownValues = (g: ListGroup, values: string[], hidden: string[]) => values.filter((v) => !hidden.includes(optionKey(g, v)));
 
 function valuesOf(p: Product, g: ListGroup): string[] {
   if (g === 'artist') return p.artist ? [p.artist] : [];
@@ -57,11 +65,14 @@ function valuesOf(p: Product, g: ListGroup): string[] {
   return cats.filter((c) => !AVAILABILITY.includes(c) && !FULFILLMENT.includes(c));
 }
 
-/** The choices in each group, with how many pieces have each. Only choices some piece has. */
-export function filterOptions(products: Product[]): Record<ListGroup, { value: string; count: number }[]> & { priceLow?: number; priceHigh?: number } {
+/**
+ * The choices in each group, with how many pieces have each. Only choices some piece has, and
+ * none that Kiramika hid in admin.
+ */
+export function filterOptions(products: Product[], hidden: string[] = []): Record<ListGroup, { value: string; count: number }[]> & { priceLow?: number; priceHigh?: number } {
   const count = (g: ListGroup) => {
     const m = new Map<string, number>();
-    for (const p of products) for (const v of valuesOf(p, g)) m.set(v, (m.get(v) ?? 0) + 1);
+    for (const p of products) for (const v of shownValues(g, valuesOf(p, g), hidden)) m.set(v, (m.get(v) ?? 0) + 1);
     return m;
   };
   const ordered = (m: Map<string, number>, order: string[]) =>
@@ -87,17 +98,18 @@ export function filterOptions(products: Product[]): Record<ListGroup, { value: s
 /** How many filters are on, leaving out groups Kiramika has hidden. */
 export function activeCount(f: Filters, hidden: string[] = []): number {
   let n = 0;
-  for (const g of ['frame', 'category', 'availability', 'fulfillment', 'artist'] as const) if (!hidden.includes(g)) n += f[g].length;
+  for (const g of LIST_GROUPS) if (!hidden.includes(g)) n += shownValues(g, f[g], hidden).length;
   if (!hidden.includes('price') && (f.priceMin != null || f.priceMax != null)) n++;
   return n;
 }
 
 export function applyFilters(products: Product[], f: Filters, hidden: string[] = []): Product[] {
   return products.filter((p) => {
-    for (const g of ['frame', 'category', 'availability', 'fulfillment', 'artist'] as const) {
-      if (hidden.includes(g) || !f[g].length) continue;
+    for (const g of LIST_GROUPS) {
+      const want = hidden.includes(g) ? [] : shownValues(g, f[g], hidden);
+      if (!want.length) continue;
       const have = valuesOf(p, g);
-      if (!f[g].some((v) => have.includes(v))) return false;
+      if (!want.some((v) => have.includes(v))) return false;
     }
     if (!hidden.includes('price') && (f.priceMin != null || f.priceMax != null)) {
       if (p.priceNum == null) return false;
@@ -106,6 +118,15 @@ export function applyFilters(products: Product[], f: Filters, hidden: string[] =
     }
     return true;
   });
+}
+
+/**
+ * For admin: every choice the shop's pieces have in each group, hidden or not, with counts.
+ * Rows need only categories and artist; the frame choices are Envision's own two.
+ */
+export function catalogChoices(rows: { categories?: string[] | null; artist?: string | null }[]): Record<ListGroup, { value: string; count: number }[]> {
+  const o = filterOptions(rows.map((r, i) => ({ id: String(i), name: '', artist: r.artist ?? '', heightIn: 1, cutout: '', url: '', categories: r.categories ?? [] }) as Product));
+  return { ...o, frame: FRAMES.map((value) => ({ value, count: 0 })) };
 }
 
 /** Sorted copy. Pieces with no price or listing date go last for those sorts. */
