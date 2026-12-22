@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { readSizeGuess, unpackDepth, type DepthMap, type SizeGuess } from './depth';
 import type { Product, RoomPhoto } from './types';
 import type { RoomScene } from './roomScene';
+import { FINISHES, MATS, MAT_MAX, type Framing } from './pictureFrame';
 
 /**
  * Backends:
@@ -115,11 +116,22 @@ interface ProductRow {
   description: string | null;
   float_frame?: boolean | null;
   frame_kind?: 'float' | 'frame' | null;
+  framing_default?: { finish?: string; mat?: string | null; matIn?: number; float?: boolean } | null;
   cutout_inset?: number[] | null;
   multiple?: boolean | null;
   categories?: string[] | null;
   price_num?: number | string | null;
   listed_at?: string | null;
+}
+
+/** A per-piece starting frame, kept only when every part is one Envision knows. */
+export function cleanFraming(v: ProductRow['framing_default']): Framing | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const finish = FINISHES.find((f) => f.id === v.finish)?.id;
+  const mat = v.mat == null ? null : MATS.find((m) => m.id === v.mat)?.id;
+  const matIn = Number(v.matIn);
+  if (!finish || mat === undefined || !(matIn >= 0 && matIn <= MAT_MAX)) return undefined;
+  return { finish, mat, matIn, float: v.float ? true : undefined };
 }
 
 /** A usable margin: four fractions, each 0 to 0.4. */
@@ -172,7 +184,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,frame_kind,cutout_inset,multiple,categories,price_num,listed_at')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,frame_kind,framing_default,cutout_inset,multiple,categories,price_num,listed_at')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -194,6 +206,7 @@ export async function fetchProducts(): Promise<Product[]> {
         description: r.description ?? undefined,
         floatFrame: (r.frame_kind ?? (r.float_frame ? 'float' : null)) === 'float',
         frameKind: r.frame_kind ?? (r.float_frame ? 'float' : undefined),
+        framingDefault: cleanFraming(r.framing_default),
         multiple: r.multiple ?? undefined,
         categories: r.categories ?? undefined,
         priceNum: r.price_num != null && Number.isFinite(Number(r.price_num)) ? Number(r.price_num) : priceNumber(r.price),

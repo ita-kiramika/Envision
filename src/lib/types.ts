@@ -28,6 +28,8 @@ export interface Product {
   floatFrame?: boolean;
   /** Which frame Envision offers for this piece (set in admin): a Thames floating frame, or a picture frame and mat. */
   frameKind?: 'float' | 'frame';
+  /** The frame and mat shown first when a customer taps Try it framed (set per piece). */
+  framingDefault?: import('./pictureFrame').Framing;
   /** False for one-of-a-kind pieces: only one can be placed. True for prints, editions and made to order. */
   multiple?: boolean;
   /** Shop categories under All Products: Ceramics, Wall Art, Made to Order, NYC Pickup... */

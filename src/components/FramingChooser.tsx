@@ -22,11 +22,12 @@ const swatch = (id: string, face: string, light: string) =>
 /** "Try it framed": frame finish, mat shade and mat width, shown on the photo. Framing is arranged at a consult. */
 export function FramingChooser({ product, aspect, framing, onChange, compact, onCloseup }: Props) {
   const f = framing;
-  const set = (patch: Partial<Framing>) => onChange({ ...(f ?? DEFAULT_FRAMING), ...patch });
+  const start = product.framingDefault ?? DEFAULT_FRAMING;
+  const set = (patch: Partial<Framing>) => onChange({ ...(f ?? start), ...patch });
   return (
     <div className={`frame-chooser framing${compact ? ' compact' : ''}`}>
       <div className="frame-head">
-        <button className={`btn small frame-toggle${f ? ' on' : ''}`} aria-pressed={!!f} onClick={() => onChange(f ? undefined : DEFAULT_FRAMING)}>
+        <button className={`btn small frame-toggle${f ? ' on' : ''}`} aria-pressed={!!f} onClick={() => onChange(f ? undefined : start)}>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="1" />
             <rect x="6.5" y="6.5" width="11" height="11" />
