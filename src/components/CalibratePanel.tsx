@@ -41,7 +41,7 @@ function Waiting({ onMeasure }: { onMeasure?: () => void }) {
       <p className="note" role="status">
         {slow ? 'Still working. The first photo in a while can take up to a minute.' : 'This takes a few seconds. Then you go straight to your room.'}
       </p>
-      <p className="note small">{ESTIMATE_NOTE}</p>
+      <p className="note small estimate-bubble">{ESTIMATE_NOTE}</p>
       {onMeasure && (
         <p className="note small">
           <button className="link" onClick={onMeasure}>
@@ -275,7 +275,7 @@ function Measure({ calibrations, active, room, onCleanUp, onSelect, onChange, on
           {doneLabel ?? 'Next: choose pieces'}
         </button>
       )}
-      <p className="note small">{ESTIMATE_NOTE}</p>
+      <p className="note small estimate-bubble">{ESTIMATE_NOTE}</p>
     </div>
   );
 }
