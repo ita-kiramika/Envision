@@ -109,8 +109,15 @@ export function FramingChooser({ product, aspect, framing, onChange, compact, on
           <p className="note small frame-size">
             {framingLabel(f)}. {framingWords(product, aspect, f)}.
           </p>
+          {product.framedPrice != null && (
+            <p className="note small framed-price">
+              <b>Framed by the artist: ${product.framedPrice.toLocaleString()}</b>
+              {product.priceNum != null && product.framedPrice > product.priceNum && <> (${(product.framedPrice - product.priceNum).toLocaleString()} more than unframed)</>}.
+              {' '}Choose Framed when you buy it in the shop.
+            </p>
+          )}
           {onCloseup && <CloseupButton onClick={onCloseup} />}
-          {!compact && (
+          {!compact && product.framedPrice == null && (
             <p className="note small">
               This shows the look. We don't sell frames online yet, so we'll recommend a frame and mat or float for this piece and help you get it during a
               live consult.

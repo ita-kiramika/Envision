@@ -122,6 +122,7 @@ interface ProductRow {
   categories?: string[] | null;
   price_num?: number | string | null;
   listed_at?: string | null;
+  framed_price?: number | string | null;
 }
 
 /** A per-piece starting frame, kept only when every part is one Envision knows. */
@@ -184,7 +185,7 @@ export async function fetchProducts(): Promise<Product[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('products')
-      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,frame_kind,framing_default,cutout_inset,multiple,categories,price_num,listed_at')
+      .select('id,name,artist,height_in,width_in,depth_in,price,cutout_url,cutout_aspect,thumb_url,product_url,kind,dims_text,dims_status,description,float_frame,frame_kind,framing_default,framed_price,cutout_inset,multiple,categories,price_num,listed_at')
       .order('sort');
     if (!error && data?.length) {
       return (data as ProductRow[]).map((r) => ({
@@ -207,6 +208,7 @@ export async function fetchProducts(): Promise<Product[]> {
         floatFrame: (r.frame_kind ?? (r.float_frame ? 'float' : null)) === 'float',
         frameKind: r.frame_kind ?? (r.float_frame ? 'float' : undefined),
         framingDefault: cleanFraming(r.framing_default),
+        framedPrice: r.framed_price != null && Number(r.framed_price) > 0 ? Number(r.framed_price) : undefined,
         multiple: r.multiple ?? undefined,
         categories: r.categories ?? undefined,
         priceNum: r.price_num != null && Number.isFinite(Number(r.price_num)) ? Number(r.price_num) : priceNumber(r.price),

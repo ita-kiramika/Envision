@@ -239,7 +239,9 @@ export default function App() {
     .map((q) => {
       const pr = byId.get(q.productId);
       const fr = placedFraming(q, pr);
-      return pr && fr ? { uid: q.uid, productId: pr.id, piece: pr.name, framing: fr } : null;
+      // The artist's own framed price, where the listing has one (Tatiana's prints): the extra over unframed.
+      const extra = pr?.framedPrice != null && pr.priceNum != null && pr.framedPrice > pr.priceNum ? pr.framedPrice - pr.priceNum : null;
+      return pr && fr ? { uid: q.uid, productId: pr.id, piece: pr.name, framing: fr, extra } : null;
     })
     .filter((x): x is NonNullable<typeof x> => x != null);
   /** Floating frames on placed pieces, one line each. */
@@ -252,7 +254,8 @@ export default function App() {
     .filter((x): x is NonNullable<typeof x> => !!x);
   const total = placedProducts.every((p) => parsePrice(p.price) != null)
     ? placedProducts.reduce((s, p) => s + (parsePrice(p.price) ?? 0) * placed.filter((x) => x.productId === p.id).length, 0) +
-      frames.reduce((s, f) => s + f.price, 0)
+      frames.reduce((s, f) => s + f.price, 0) +
+      framings.reduce((s, f) => s + (f.extra ?? 0), 0)
     : null;
   /** The pieces in the photo with their prices and frames: in the side panel and in the cart window. */
   const cartBody = (from: string) => (
@@ -284,8 +287,17 @@ export default function App() {
         <ul className="framing-lines">
           {framings.map((f) => (
             <li key={f.uid} className="frame-line">
-              <span>{framingLabel(f.framing)} for {f.piece}</span>
-              <span className="price">At consult</span>
+              {f.extra != null ? (
+                <>
+                  <span>Framed by the artist for {f.piece}. Choose Framed in the shop.</span>
+                  <span className="price">+${f.extra.toLocaleString()}</span>
+                </>
+              ) : (
+                <>
+                  <span>{framingLabel(f.framing)} for {f.piece}</span>
+                  <span className="price">At consult</span>
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -300,14 +312,14 @@ export default function App() {
       )}
       {(frames.length > 0 || framings.length > 0) && (
         <p className="note small">
-          {framings.length > 0 ? "We'll recommend a frame and mat at a live consult. " : 'Want to talk the frame through first? '}
+          {framings.some((f) => f.extra == null) ? "We'll recommend a frame and mat at a live consult. " : 'Want to talk the frame through first? '}
           <button className="link tight" onClick={() => { setCartOpen(false); setConsultOpen(true); track('consult_opened', null, { from: 'frame note' }); }}>
             Request a live consult
           </button>{' '}
           and we'll include your frame choice.
         </p>
       )}
-      {total != null && (placedProducts.length > 1 || frames.length > 0) && (
+      {total != null && (placedProducts.length > 1 || frames.length > 0 || framings.some((f) => f.extra != null)) && (
         <p className="total">
           Together: <b>${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
         </p>
@@ -320,8 +332,10 @@ export default function App() {
   /** What the consult request lists: a framed piece says which frame. */
   const consultPieces = placedProducts.map((p) => {
     const choices = [...new Set(frames.filter((f) => f.productId === p.id).map((f) => `${woodName(f.wood).toLowerCase()} with a ${floatLabel(f.float)} float`))];
-    const looks = [...new Set(framings.filter((f) => f.productId === p.id).map((f) => framingLabel(f.framing).toLowerCase()))];
+    const looks = [...new Set(framings.filter((f) => f.productId === p.id && f.extra == null).map((f) => framingLabel(f.framing).toLowerCase()))];
+    const artistFramed = framings.some((f) => f.productId === p.id && f.extra != null);
     const notes = [
+      ...(artistFramed ? ["framed by the artist"] : []),
       ...(choices.length ? [`in a Thames Workshop floating frame: ${choices.join(' or ')}`] : []),
       ...(looks.length ? [`tried framed: ${looks.join(' or ')}; wants frame recommendations`] : []),
     ];
@@ -768,8 +782,6 @@ export default function App() {
             <span className="hl-long">Kiramika home</span>
             <span className="hl-short">Kiramika</span>
           </a>
-          <a href="https://www.kiramika.com/shop">Shop</a>
-          <a href="https://www.kiramika.com/about">About</a>
           <HeaderAccount account={account} />
         </nav>
       </header>

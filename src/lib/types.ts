@@ -30,6 +30,8 @@ export interface Product {
   frameKind?: 'float' | 'frame';
   /** The frame and mat shown first when a customer taps Try it framed (set per piece). */
   framingDefault?: import('./pictureFrame').Framing;
+  /** The artist's own price for the piece framed, where the listing sells it framed (Tatiana's prints). */
+  framedPrice?: number;
   /** False for one-of-a-kind pieces: only one can be placed. True for prints, editions and made to order. */
   multiple?: boolean;
   /** Shop categories under All Products: Ceramics, Wall Art, Made to Order, NYC Pickup... */
