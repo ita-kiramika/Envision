@@ -676,3 +676,4 @@ fieldset.choice label { display: flex; gap: 8px; align-items: center; font-size:
 @keyframes btn-sweep { to { left: 100%; } }
 @keyframes btn-pulse { 50% { opacity: .65; } }
 @media (prefers-reduced-motion: reduce) { .btn.working::after, .btn.working .working-label { animation: none; } }
+.frame-line .frame-maker { display: block; margin-top: 4px; }

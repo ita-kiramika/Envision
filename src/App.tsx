@@ -13,6 +13,7 @@ import { HowItWorks } from './components/HowItWorks';
 import { ProductTray } from './components/ProductTray';
 import { ConsultForm } from './components/ConsultForm';
 import { FrameRequestForm, FRAME_LEAD_TIME } from './components/FrameRequestForm';
+import { ThamesCredit } from './components/FrameChooser';
 import { fetchMyRequests, MY_REQUESTS_EVENT, type ConsultRoom, type FrameLine, type MyRequest } from './lib/api';
 import { YourRequests } from './components/YourRequests';
 import { consultIdFromUrl, loadConsultToArrange, saveCurated, type ArrangeConsult } from './lib/adminConsult';
@@ -271,7 +272,10 @@ export default function App() {
         ))}
         {frames.map((f) => (
           <li key={f.uid} className="frame-line">
-            <span>{woodName(f.wood)} floating frame by Thames Workshop ({floatLabel(f.float)} float) for {f.piece}</span>
+            <span>
+              {woodName(f.wood)} floating frame ({floatLabel(f.float)} float) for {f.piece}
+              <span className="frame-maker"><ThamesCredit lead="Made by" /></span>
+            </span>
             <span className="price">${f.price}</span>
           </li>
         ))}
