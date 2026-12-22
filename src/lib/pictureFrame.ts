@@ -38,7 +38,14 @@ export const FLOAT_MIN = 0.5;
  * sits on a backing board of that shade, raised off it, so it casts a soft shadow, and matIn is the
  * space between the frame's inner edge and the piece.
  */
-export interface Framing { finish: Finish; mat: MatId | null; matIn: number; float?: boolean }
+export interface Framing {
+  finish: Finish;
+  mat: MatId | null;
+  matIn: number;
+  float?: boolean;
+  /** Mat on the top and bottom when it differs from the sides, so a piece's framed size can match a listing (Tatiana's prints, Dec 22). */
+  matInY?: number;
+}
 export const DEFAULT_FRAMING: Framing = { finish: 'black', mat: 'soft', matIn: 2 };
 
 export const finishLook = (id: Finish) => FINISHES.find((f) => f.id === id) ?? FINISHES[0];
@@ -49,8 +56,11 @@ export function canFrame(p: Product | undefined): boolean {
   return !!p && p.frameKind === 'frame' && p.kind === 'wall';
 }
 
-/** Inches the mat and frame add to each side. */
+/** Inches the mat and frame add across (left plus right). */
 export const framingAdd = (f: Framing) => 2 * ((f.mat ? f.matIn : 0) + MOULDING_IN);
+/** Inches the mat and frame add across and down. */
+export const framingAddWH = (f: Framing) => ({ w: framingAdd(f), h: 2 * ((f.mat ? (f.matInY ?? f.matIn) : 0) + MOULDING_IN) });
+const uneven = (f: Framing) => !!f.mat && f.matInY != null && f.matInY !== f.matIn;
 
 /** "Black frame with a 2" soft white mat" */
 export function framingLabel(f: Framing) {
@@ -59,12 +69,17 @@ export function framingLabel(f: Framing) {
   const head = frame[0].toUpperCase() + frame.slice(1);
   if (!f.mat) return `${head}, no mat`;
   const shade = matLook(f.mat).name.toLowerCase();
+  if (uneven(f)) return f.float ? `${head}, piece floated on ${shade}` : `${head} with a ${shade} mat`;
   return f.float ? `${head}, piece floated ${num(f.matIn)}" from the frame on ${shade}` : `${head} with a ${num(f.matIn)}" ${shade} mat`;
 }
 
 /** "Adds about 5 3/4" each way: 16 x 12" becomes about 21 3/4 x 17 3/4"" */
 export function framingWords(p: Product, aspect: number | undefined, f: Framing) {
   const s = canvasInches(p, aspect);
+  if (uneven(f)) {
+    const d = framingAddWH(f);
+    return `Framed size about ${dims({ w: s.w + d.w, h: s.h + d.h })}`;
+  }
   const a = framingAdd(f);
   return `Adds about ${num(a)}" each way: ${dims(s)} becomes about ${dims({ w: s.w + a, h: s.h + a })}`;
 }

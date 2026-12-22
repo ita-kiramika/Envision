@@ -97,7 +97,7 @@ export function FramingChooser({ product, aspect, framing, onChange, compact, on
                 max={MAT_MAX}
                 step={MAT_STEP}
                 value={f.matIn}
-                onChange={(e) => set({ matIn: Number(e.target.value) })}
+                onChange={(e) => set({ matIn: Number(e.target.value), matInY: undefined })}
                 aria-valuetext={`${num(f.matIn)} inches${f.float ? ' between the frame and the piece' : ''}`}
               />
               <output>{num(f.matIn)}"</output>

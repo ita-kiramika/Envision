@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canFrame, framingAdd, framingLabel, framingWords, placedFraming, DEFAULT_FRAMING } from './pictureFrame';
+import { canFrame, framingAdd, framingAddWH, framingLabel, framingWords, placedFraming, DEFAULT_FRAMING } from './pictureFrame';
 import { frameDrawing, outlineBox } from './frameDraw';
 import type { Placed, Product } from './types';
 
@@ -19,6 +19,7 @@ describe('picture frames and mats', () => {
   it('says how the mat and frame change the size', () => {
     expect(framingAdd({ finish: 'black', mat: 'soft', matIn: 2 })).toBe(5.75);
     expect(framingAdd({ finish: 'black', mat: null, matIn: 2 })).toBe(1.75);
+    expect(framingAddWH({ finish: 'white', mat: 'bright', matIn: 1.875, matInY: 2.875 })).toEqual({ w: 5.5, h: 7.5 });
     expect(framingWords(print(16, 12), undefined, DEFAULT_FRAMING)).toBe('Adds about 5 3/4" each way: 16 x 12" becomes about 21 3/4 x 17 3/4"');
   });
 

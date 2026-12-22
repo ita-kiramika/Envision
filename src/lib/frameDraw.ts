@@ -30,6 +30,8 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
   if (prod.kind !== 'wall') return null;
   const pxPerIn = w / pieceInches(prod, aspect).w;
   const ring = (inches: number) => wallRing(view, pl.x, pl.y, w, h, inches * pxPerIn, pl.angle);
+  /** Like ring, with a different distance on the top and bottom (an uneven mat). */
+  const ringXY = (x: number, y: number) => wallRing(view, pl.x, pl.y, w, h, x * pxPerIn, pl.angle, y * pxPerIn);
   const shapes: Shape[] = [];
 
   if (pl.frame && canFloat(prod, aspect)) {
@@ -67,8 +69,9 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
   const f = pl.framing;
   if (f && canFrame(prod)) {
     const mat = f.mat ? f.matIn : 0;
-    const outer = ring(mat + MOULDING_IN);
-    const inner = ring(mat);
+    const matY = f.mat ? (f.matInY ?? f.matIn) : 0;
+    const outer = ringXY(mat + MOULDING_IN, matY + MOULDING_IN);
+    const inner = ringXY(mat, matY);
     const look = finishLook(f.finish);
     // A plain, flat moulding: one color with only a faint lift on the top edge, grain for wood.
     shapes.push({ k: 'fill', pts: outer, color: look.face });
@@ -87,11 +90,11 @@ export function frameDrawing(view: View, pl: Placed, prod: Product, aspect: numb
     if (f.mat && f.float) {
       // Floated: the piece is raised off a backing board, so it casts a soft shadow down and to the right.
       shapes.push({ k: 'fill', pts: inner, color: matLook(f.mat).color });
-      softFloatShadows(shapes, ring, inner, pxPerIn, mat);
+      softFloatShadows(shapes, ring, inner, pxPerIn, Math.min(mat, matY));
     } else if (f.mat) {
       // A flat mat with a straight cut, no bevel. The frame casts a light shadow onto it from the top.
       shapes.push({ k: 'fill', pts: inner, color: matLook(f.mat).color });
-      const t = Math.min(0.25 / mat, 0.35);
+      const t = Math.min(0.25 / Math.min(mat, matY), 0.35);
       shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 0, 0, t), color: '#000000', alpha: 0.07 });
       shapes.push({ k: 'fill', pts: ringBand(inner, ring(0), 3, 0, t * 0.6), color: '#000000', alpha: 0.035 });
       shapes.push({ k: 'line', pts: ring(0), color: '#000000', width: pxPerIn * 0.015, closed: true, alpha: 0.12 });

@@ -1,7 +1,7 @@
 import type { Placed, Product } from './types';
 import { frameDrawing, paintShapes } from './frameDraw';
 import { addIn, canFloat, pieceInches } from './floatFrame';
-import { canFrame, framingAdd } from './pictureFrame';
+import { canFrame, framingAddWH } from './pictureFrame';
 import { loadImage } from './exportImage';
 
 /** The frame part of a placed piece: a Thames float (frame + float) or a frame and mat (framing). */
@@ -15,7 +15,11 @@ export function hasFrame(p: Product, f: ArFrame, aspect?: number): boolean {
 /** The framed piece's outside size in inches. */
 export function framedInches(p: Product, f: ArFrame, aspect?: number): { w: number; h: number } {
   const s = pieceInches(p, aspect);
-  const add = f.frame && canFloat(p, aspect) ? addIn(f.float) : f.framing && canFrame(p) ? framingAdd(f.framing) : 0;
+  if (f.framing && canFrame(p) && !(f.frame && canFloat(p, aspect))) {
+    const d = framingAddWH(f.framing);
+    return { w: s.w + d.w, h: s.h + d.h };
+  }
+  const add = f.frame && canFloat(p, aspect) ? addIn(f.float) : 0;
   return { w: s.w + add, h: s.h + add };
 }
 

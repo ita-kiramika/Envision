@@ -127,9 +127,10 @@ export type Pt = [number, number];
  * canvas, in image px. w and h are the canvas as drawn; pxPerIn is its scale.
  */
 /** Outlines d inches (as px) outside the piece on every side, following the wall's angle. */
-export function wallRing(view: View, cx: number, cy: number, w: number, h: number, d: number, angle?: number): Pt[] {
+/** d is the distance out from the piece on the left and right; dy on the top and bottom (defaults to d). */
+export function wallRing(view: View, cx: number, cy: number, w: number, h: number, d: number, angle?: number, dy = d): Pt[] {
   const W = w + 2 * d;
-  const H = h + 2 * d;
+  const H = h + 2 * dy;
   if (!angle) return [[cx - W / 2, cy - H / 2], [cx + W / 2, cy - H / 2], [cx + W / 2, cy + H / 2], [cx - W / 2, cy + H / 2]];
   const cols = wallColumns(view, cx, cy, W, H, angle, 8);
   return [...cols.map((c): Pt => [c.x, c.top]), ...[...cols].reverse().map((c): Pt => [c.x, c.bottom])];

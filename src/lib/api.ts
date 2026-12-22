@@ -116,7 +116,7 @@ interface ProductRow {
   description: string | null;
   float_frame?: boolean | null;
   frame_kind?: 'float' | 'frame' | null;
-  framing_default?: { finish?: string; mat?: string | null; matIn?: number; float?: boolean } | null;
+  framing_default?: { finish?: string; mat?: string | null; matIn?: number; matInY?: number; float?: boolean } | null;
   cutout_inset?: number[] | null;
   multiple?: boolean | null;
   categories?: string[] | null;
@@ -132,7 +132,9 @@ export function cleanFraming(v: ProductRow['framing_default']): Framing | undefi
   const mat = v.mat == null ? null : MATS.find((m) => m.id === v.mat)?.id;
   const matIn = Number(v.matIn);
   if (!finish || mat === undefined || !(matIn >= 0 && matIn <= MAT_MAX)) return undefined;
-  return { finish, mat, matIn, float: v.float ? true : undefined };
+  const y = v.matInY != null ? Number(v.matInY) : undefined;
+  const matInY = y != null && y >= 0 && y <= MAT_MAX ? y : undefined;
+  return { finish, mat, matIn, float: v.float ? true : undefined, ...(matInY != null ? { matInY } : {}) };
 }
 
 /** A usable margin: four fractions, each 0 to 0.4. */
