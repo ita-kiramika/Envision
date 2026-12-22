@@ -1,5 +1,5 @@
 import type { Placed, Product } from './types';
-import { canvasInches, dims, num } from './floatFrame';
+import { canvasInches, pieceInches, dims, num } from './floatFrame';
 
 /**
  * Picture frames and mats for prints. There's no framing partner for these yet, so Envision only
@@ -77,8 +77,10 @@ export function framingLabel(f: Framing) {
 export function framingWords(p: Product, aspect: number | undefined, f: Framing) {
   const s = canvasInches(p, aspect);
   if (uneven(f)) {
+    // Sized to match a listed framed size, so use the drawn size, as the frame on the photo does.
     const d = framingAddWH(f);
-    return `Framed size about ${dims({ w: s.w + d.w, h: s.h + d.h })}`;
+    const q = pieceInches(p, aspect);
+    return `Framed size about ${dims({ w: q.w + d.w, h: q.h + d.h })}`;
   }
   const a = framingAdd(f);
   return `Adds about ${num(a)}" each way: ${dims(s)} becomes about ${dims({ w: s.w + a, h: s.h + a })}`;
