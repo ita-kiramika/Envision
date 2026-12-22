@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Piece size check</title>
+<style>
+body{font:14px/1.4 system-ui,sans-serif;margin:16px;background:#faf7f2;color:#222}
+h1{font-size:20px;margin:0 0 4px}
+p.k{margin:0 0 12px;color:#555}
+.k span{display:inline-block;width:22px;height:0;border-top:2px dashed #c0392b;vertical-align:middle;margin-right:4px}
+#grid{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.cell{background:#fff;border:1px solid #ddd;border-radius:6px;padding:6px;width:var(--w)}
+.wall{position:relative;height:var(--h);background:#e6dfd4 repeating-linear-gradient(90deg,transparent 0 calc(var(--p)*6 - 1px),#0000000f calc(var(--p)*6 - 1px) calc(var(--p)*6)),#e6dfd4;overflow:hidden}
+.wall.obj{background-color:#ece6dc;border-bottom:6px solid #8a6a4c}
+.wall img{position:absolute;left:50%;bottom:4px;transform:translateX(-50%)}
+.wall .box{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);border:2px dashed #c0392b;box-sizing:border-box}
+.cell b{display:block;font-size:12.5px;margin-top:4px}
+.cell small{display:block;color:#555;font-size:11.5px}
+.off{outline:3px solid #e67e22}
+</style>
+</head>
+<body>
+<h1>Piece size check</h1>
+<p class="k">Every piece customers can place, drawn at the size the planner uses (8 px per inch, grid lines every 6"). <span></span>Red dashed box = the size on file from the listing. Orange outline = shown size differs from the listing by more than 15%.</p>
+<p id="st">Loading…</p>
+<div id="grid"></div>
+<script>
+{
+const URL_ = 'https://vqaxbuixddlqwwaubsif.supabase.co', KEY = 'sb_publishable_', PPI = 8;
+const ln = Math.log;
+const isFlat = (p) => p.kind !== 'wall' && Math.max(p.w || 0, p.d || 0) >= 4 * p.h;
+function realSize(p, aspect) {
+  const a = aspect > 0 && isFinite(aspect) ? aspect : 0.6;
+  const all = [p.h, p.w || 0, p.d || 0].filter((n) => n > 0);
+  const maxDim = Math.max(...all, p.h);
+  const cap = (w, h) => {
+    if (p.sure || all.length < 2) return { w, h };
+    const over = Math.max(w, h) / (maxDim * 1.05);
+    return over > 1 ? { w: w / over, h: h / over } : { w, h };
+  };
+  if (isFlat(p)) { const L = Math.max(p.w || 0, p.d || 0); return a >= 1 ? { w: L, h: L / a } : { h: L, w: L * a }; }
+  const dims = p.kind === 'wall' ? [p.h, p.w || 0].filter((n) => n > 0) : all;
+  const err = (up, across) => Math.abs(ln(across / up) - ln(a));
+  let se = Infinity;
+  for (let j = 1; j < dims.length; j++) se = Math.min(se, err(dims[0], dims[j]));
+  if (dims.length < 2) se = 0;
+  let best = { up: dims[0], across: 0, e: se };
+  for (let i = 1; i < dims.length; i++) for (let j = 0; j < dims.length; j++) { if (i === j) continue; const e = err(dims[i], dims[j]); if (e < best.e) best = { up: dims[i], across: dims[j], e }; }
+  const margin = ln(p.kind === 'wall' ? 1.5 : 2);
+  if (!p.sure && best.across > 0 && best.e < se - margin) {
+    const w = best.across >= best.up ? best.across : best.up * a, h = best.across >= best.up ? best.across / a : best.up;
+    return cap(w, h);
+  }
+  return cap(p.h * a, p.h);
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const q = (n) => Math.round(n * 4) / 4;
+const src = (u) => (/^https?:/.test(u) ? u : '/' + u);
+fetch(URL_ + '/rest/v1/products?select=name,kind,height_in,width_in,depth_in,cutout_url,cutout_aspect,dims_text,dims_status&order=kind,name', { headers: { apikey: KEY } })
+  .then((r) => r.json())
+  .then((rows) => {
+    let off = 0;
+    const html = rows.map((r) => {
+      const p = { kind: r.kind, h: +r.height_in, w: +r.width_in || 0, d: +r.depth_in || 0, sure: r.dims_status === 'confirmed' || r.dims_status === 'labeled' };
+      const s = realSize(p, +r.cutout_aspect);
+      const bw = p.kind === 'wall' ? p.w || p.h : p.w || p.h, bh = p.h;
+      const dev = Math.max(Math.abs(ln(s.h / bh)), bw ? Math.abs(ln(s.w / bw)) : 0);
+      const bad = dev > ln(1.15);
+      if (bad) off++;
+      const W = Math.max(s.w, bw) * PPI + 24, H = Math.max(s.h, bh) * PPI + 14;
+      return `<div class="cell${bad ? ' off' : ''}" style="--w:${Math.max(W, 150)}px">
+        <div class="wall${p.kind === 'wall' ? '' : ' obj'}" style="--h:${H}px;--p:${PPI}px">
+          <img src="${esc(src(r.cutout_url))}" alt="" style="width:${s.w * PPI}px;height:${s.h * PPI}px">
+          <div class="box" style="width:${bw * PPI}px;height:${bh * PPI}px"></div>
+        </div>
+        <b>${esc(r.name)}</b>
+        <small>Shown ${q(s.w)}" w x ${q(s.h)}" h</small>
+        <small>On file ${q(bw)}" w x ${q(bh)}" h</small>
+        <small>Listing: ${esc(r.dims_text)}</small>
+      </div>`;
+    }).join('');
+    document.getElementById('grid').innerHTML = html;
+    document.getElementById('st').textContent = `${rows.length} pieces. ${off} outlined.`;
+  })
+  .catch((e) => { document.getElementById('st').textContent = 'Could not load: ' + e; });
+}
+</script>
+</body>
+</html>
