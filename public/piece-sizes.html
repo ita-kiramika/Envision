@@ -28,7 +28,7 @@ p.k{margin:0 0 12px;color:#555}
 <div id="grid"></div>
 <script>
 {
-const URL_ = 'https://vqaxbuixddlqwwaubsif.supabase.co', KEY = 'sb_publishable_', PPI = 8;
+const URL_ = 'https://vqaxbuixddlqwwaubsif.supabase.co', KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZxYXhidWl4ZGRscXd3YXVic2lmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMjUyOTMsImV4cCI6MjExMTkwMTI5M30.PPyVI8ycN9y1P-8eeuteRPNRknjIzkDOWCamKE9yh90', PPI = 8;
 const ln = Math.log;
 const isFlat = (p) => p.kind !== 'wall' && Math.max(p.w || 0, p.d || 0) >= 4 * p.h;
 function realSize(p, aspect) {
@@ -58,7 +58,7 @@ function realSize(p, aspect) {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const q = (n) => Math.round(n * 4) / 4;
 const src = (u) => (/^https?:/.test(u) ? u : '/' + u);
-fetch(URL_ + '/rest/v1/products?select=name,kind,height_in,width_in,depth_in,cutout_url,cutout_aspect,dims_text,dims_status&order=kind,name', { headers: { apikey: KEY } })
+fetch(URL_ + '/rest/v1/products?select=name,kind,height_in,width_in,depth_in,cutout_url,cutout_aspect,dims_text,dims_status&order=kind,name', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY } })
   .then((r) => r.json())
   .then((rows) => {
     let off = 0;
