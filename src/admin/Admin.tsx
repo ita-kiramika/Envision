@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { EnvisionMark } from '../components/KiramikaMark';
 import { createClient, type Session } from '@supabase/supabase-js';
-import { FloatFrames } from './FloatFrames';
 import { FilterSettings } from './FilterSettings';
-import { SizeReview } from './SizeReview';
-import { FixPicture, type FixRow } from './FixPicture';
-import { PieceTypes } from './PieceTypes';
+import { Products } from './Products';
 import { Lightbox, useLightbox } from './Lightbox';
 
 const db = createClient(import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_ANON_KEY as string, {
@@ -82,214 +79,6 @@ function LiveNow() {
               ))}
           </ul>
         </>
-      )}
-    </section>
-  );
-}
-
-interface PieceRow extends FixRow { artist: string; kind: string; product_url: string; cutout_review: 'good' | 'bad' | null; active: boolean }
-
-const asciiKey = (id: string) => id.normalize('NFKD').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 80) || 'piece';
-
-/** Piece images: see which pieces have no usable image, upload your own, or retry the automatic one. */
-function PieceImages() {
-  const [rows, setRows] = useState<PieceRow[] | null>(null);
-  const [show, setShow] = useState<'needs' | 'unchecked' | 'bad' | 'good' | 'all' | 'hidden'>('unchecked');
-  const [q, setQ] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState('');
-  const [fixing, setFixing] = useState<string | null>(null);
-
-  const load = () =>
-    db
-      .from('products')
-      .select('id,name,artist,kind,cutout_url,cutout_prev_url,cutout_status,product_url,image_url,gallery,cutout_photo,cutout_boxes,cutout_review,active')
-      .eq('available', true)
-      .order('artist')
-      .order('name')
-      .then(({ data }) => setRows((data as PieceRow[]) ?? []));
-  useEffect(() => {
-    load();
-  }, []);
-
-  const upload = async (p: PieceRow, f: File) => {
-    setMsg('');
-    if (f.size > 5 * 1024 * 1024) return setMsg('That file is over 5 MB. Please use a smaller one.');
-    const ext = f.type === 'image/png' ? 'png' : f.type === 'image/webp' ? 'webp' : f.type === 'image/jpeg' ? 'jpg' : null;
-    if (!ext) return setMsg('Please use a PNG, WEBP or JPG file.');
-    setBusy(p.id);
-    const path = `manual/${asciiKey(p.id)}-${Date.now()}.${ext}`;
-    const up = await db.storage.from('product-cutouts').upload(path, f, { contentType: f.type });
-    if (up.error) {
-      setBusy(null);
-      return setMsg(`Upload failed: ${up.error.message}`);
-    }
-    const url = db.storage.from('product-cutouts').getPublicUrl(path).data.publicUrl;
-    let aspect: number | null = null;
-    try {
-      const bmp = await createImageBitmap(f);
-      aspect = bmp.width / bmp.height;
-      bmp.close();
-    } catch {
-      /* the hourly sync fills it in */
-    }
-    const { error } = await db.from('products').update({ cutout_url: url, cutout_status: 'manual', cutout_aspect: aspect }).eq('id', p.id);
-    setBusy(null);
-    if (error) return setMsg(`Saved the file but couldn't update the piece: ${error.message}`);
-    setMsg(`${p.name} updated. It's live in the planner now.`);
-    load();
-  };
-
-  /** Good or Needs work; pressing the same one again clears it. Saved right away. */
-  const review = async (p: PieceRow, v: 'good' | 'bad') => {
-    const next = p.cutout_review === v ? null : v;
-    setRows((l) => l && l.map((x) => (x.id === p.id ? { ...x, cutout_review: next } : x)));
-    const { error } = await db.from('products').update({ cutout_review: next, cutout_reviewed_at: next ? new Date().toISOString() : null }).eq('id', p.id);
-    if (error) {
-      setMsg(`Couldn't save that: ${error.message}`);
-      load();
-    }
-  };
-
-  /** Hide a piece from the planner (customers stop seeing it at once), or show it again. */
-  const setActive = async (p: PieceRow, active: boolean) => {
-    setRows((l) => l && l.map((x) => (x.id === p.id ? { ...x, active } : x)));
-    const { error } = await db.from('products').update({ active }).eq('id', p.id);
-    if (error) {
-      setMsg(`Couldn't save that: ${error.message}`);
-      return load();
-    }
-    setMsg(active ? `${p.name} is back in the planner.` : `${p.name} is hidden from the planner. Find it under Hidden to show it again.`);
-  };
-
-  const retry = async (p: PieceRow) => {
-    await db.from('products').update({ cutout_status: 'pending' }).eq('id', p.id);
-    setMsg(`${p.name} is queued for the automatic image again.`);
-    load();
-  };
-
-  if (!rows) return <p className="note">Loading…</p>;
-  const needle = q.trim().toLowerCase();
-  const live = rows.filter((r) => r.active);
-  const hidden = rows.filter((r) => !r.active);
-  const shown = (show === 'hidden' ? hidden : live)
-    .filter((r) =>
-      show === 'all' || show === 'hidden'
-        ? true
-        : show === 'needs'
-          ? r.cutout_status === 'failed' || !r.cutout_url
-          : show === 'unchecked'
-            ? !!r.cutout_url && !r.cutout_review
-            : r.cutout_review === show,
-    )
-    .filter((r) => !needle || `${r.name} ${r.artist}`.toLowerCase().includes(needle));
-  const counts = {
-    failed: live.filter((r) => r.cutout_status === 'failed').length,
-    pending: live.filter((r) => r.cutout_status === 'pending').length,
-    manual: live.filter((r) => r.cutout_status === 'manual').length,
-    unchecked: live.filter((r) => r.cutout_url && !r.cutout_review).length,
-    bad: live.filter((r) => r.cutout_review === 'bad').length,
-    good: live.filter((r) => r.cutout_review === 'good').length,
-    hidden: hidden.length,
-  };
-
-  return (
-    <section className="card">
-      <h2>Piece images</h2>
-      <p className="note">
-        {counts.failed} failed · {counts.pending} still being made · {counts.manual} uploaded by you. For tabletop pieces, upload a PNG with a see-through background, cropped
-        close. For wall art, a straight-on photo of just the piece is enough.
-      </p>
-      <p className="note">
-        Check each cutout: click a picture to see it large, then mark it <b>Good</b> or <b>Needs work</b>. {counts.good} good · {counts.bad} need work ·{' '}
-        {counts.unchecked} not checked yet. A new cutout starts unchecked again.
-      </p>
-      <p className="note">
-        <b>Hide</b> takes a piece out of the planner right away, for customers too, until you press <b>Show in planner</b> under Hidden. The store sync never turns a hidden
-        piece back on.
-      </p>
-      <div className="row wrapgap toolbar">
-        <div className="seg2 seg-review" role="group" aria-label="Show">
-          <button aria-pressed={show === 'unchecked'} onClick={() => setShow('unchecked')}>Not checked ({counts.unchecked})</button>
-          <button aria-pressed={show === 'bad'} onClick={() => setShow('bad')}>Needs work ({counts.bad})</button>
-          <button aria-pressed={show === 'good'} onClick={() => setShow('good')}>Good ({counts.good})</button>
-          <button aria-pressed={show === 'needs'} onClick={() => setShow('needs')}>No image</button>
-          <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>All</button>
-          <button aria-pressed={show === 'hidden'} onClick={() => setShow('hidden')}>Hidden ({counts.hidden})</button>
-        </div>
-        <input className="search" type="search" placeholder="Search pieces or artists" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      {msg && <p className="note ok">{msg}</p>}
-      {shown.length === 0 ? (
-        <p className="note">
-          {show === 'hidden' ? 'No pieces are hidden. Use Hide on any piece to take it out of the planner until it is ready.' : show === 'unchecked' ? 'Every cutout has been checked.' : show === 'bad' ? 'Nothing marked Needs work.' : show === 'good' ? 'Nothing marked Good yet.' : 'Nothing here. Every piece has an image.'}
-        </p>
-      ) : (
-        <ul className="piece-rows">
-          {shown.map((p) => (
-            <li key={p.id}>
-              <div className="thumb">{p.cutout_url ? <img src={/^(https?:)?\//.test(p.cutout_url) ? p.cutout_url : `../${p.cutout_url}`} alt="" /> : <span>No image</span>}</div>
-              <div>
-                <b>{p.name}</b>
-                <small>
-                  {p.artist} · {p.kind === 'wall' ? 'Wall' : 'Tabletop'} ·{' '}
-                  <span className={`st st-${p.cutout_status}`}>
-                    {{ failed: 'failed', pending: 'being made', ready: 'automatic', manual: 'uploaded by you' }[p.cutout_status] ?? p.cutout_status}
-                  </span>{' '}
-                  · <a href={p.product_url} target="_blank" rel="noopener">listing</a>
-                </small>
-              </div>
-              <div className="row wrapgap">
-                {p.cutout_url && (
-                  <span className="review-pick" role="group" aria-label={`Cutout of ${p.name}`}>
-                    <button className="good" aria-pressed={p.cutout_review === 'good'} onClick={() => review(p, 'good')}>
-                      Good
-                    </button>
-                    <button className="bad" aria-pressed={p.cutout_review === 'bad'} onClick={() => review(p, 'bad')}>
-                      Needs work
-                    </button>
-                  </span>
-                )}
-                <label className={`btn small primary${busy === p.id ? ' disabled' : ''}`}>
-                  {busy === p.id ? 'Uploading…' : 'Upload image'}
-                  <input
-                    type="file"
-                    accept="image/png,image/webp,image/jpeg"
-                    hidden
-                    disabled={busy === p.id}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = '';
-                      if (f) upload(p, f);
-                    }}
-                  />
-                </label>
-                <button className="btn small" aria-expanded={fixing === p.id} onClick={() => setFixing(fixing === p.id ? null : p.id)}>
-                  {fixing === p.id ? 'Close' : 'Fix picture'}
-                </button>
-                <button className={`btn small${p.active ? '' : ' primary'}`} onClick={() => setActive(p, !p.active)} title={p.active ? 'Take this piece out of the planner until it is ready' : 'Put this piece back in the planner'}>
-                  {p.active ? 'Hide' : 'Show in planner'}
-                </button>
-                {p.cutout_status !== 'pending' && (
-                  <button className="link" onClick={() => retry(p)}>
-                    Retry automatic
-                  </button>
-                )}
-              </div>
-              {fixing === p.id && (
-                <FixPicture
-                  db={db}
-                  row={p}
-                  onDone={(m) => {
-                    setFixing(null);
-                    setMsg(m);
-                    load();
-                  }}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
       )}
     </section>
   );
@@ -481,16 +270,9 @@ export function Admin() {
   const [days, setDays] = useState(30);
   const [stats, setStats] = useState<Stats | null>(null);
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState<'usage' | 'consults' | 'pieces' | 'sizes' | 'frames' | 'filters'>('usage');
+  const [tab, setTab] = useState<'usage' | 'consults' | 'products' | 'filters'>('usage');
   const zoom = useLightbox();
-  const [typeWaiting, setTypeWaiting] = useState(0);
-
-  useEffect(() => {
-    if (!session) return;
-    db.from('products').select('id', { count: 'exact', head: true })
-      .eq('available', true).eq('active', true).eq('kind_status', 'guess')
-      .then(({ count }) => setTypeWaiting(count ?? 0));
-  }, [session]);
+  const [toLook, setToLook] = useState(0);
 
   useEffect(() => {
     db.auth.getSession().then(({ data }) => {
@@ -557,14 +339,8 @@ export function Admin() {
               <button aria-pressed={tab === 'consults'} onClick={() => setTab('consults')}>
                 Consult requests ({stats.consults.length})
               </button>
-              <button aria-pressed={tab === 'pieces'} onClick={() => setTab('pieces')}>
-                Piece images{typeWaiting ? ` (${typeWaiting} new)` : ''}
-              </button>
-              <button aria-pressed={tab === 'sizes'} onClick={() => setTab('sizes')}>
-                Sizes
-              </button>
-              <button aria-pressed={tab === 'frames'} onClick={() => setTab('frames')}>
-                Frames
+              <button aria-pressed={tab === 'products'} onClick={() => setTab('products')}>
+                Products{toLook ? ` (${toLook} to look at)` : ''}
               </button>
               <button aria-pressed={tab === 'filters'} onClick={() => setTab('filters')}>
                 Filters
@@ -640,17 +416,8 @@ export function Admin() {
                 </section>
               </div>
             </>
-          ) : tab === 'pieces' ? (
-            <>
-              <PieceTypes db={db} onCount={setTypeWaiting} />
-              <PieceImages />
-            </>
-          ) : tab === 'sizes' ? (
-            <>
-              <SizeReview db={db} />
-            </>
-          ) : tab === 'frames' ? (
-            <FloatFrames db={db} />
+          ) : tab === 'products' ? (
+            <Products db={db} onCount={setToLook} />
           ) : tab === 'filters' ? (
             <FilterSettings db={db} />
           ) : stats.consults.length ? (

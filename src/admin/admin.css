@@ -121,3 +121,13 @@
 .choice-chip.on { border-color: #556b2f; color: #3c2c19; background: #f4f6ee; }
 .choice-chip input { width: 15px; height: 15px; margin: 0; accent-color: #556b2f; }
 .choice-chip small { color: #968568; }
+/* Products: one row per piece with all its settings */
+.piece-rows.products li { grid-template-columns: 88px minmax(0, 1fr); align-items: start; }
+.piece-rows.products li.is-hidden .thumb { opacity: 0.45; }
+.st-hidden { color: var(--warn); font-weight: 600; }
+.prod-controls { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 10px; align-items: end; }
+.prod-controls .ctl { display: grid; gap: 4px; }
+.prod-controls .ctl > span:first-child { font-size: 12px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.04em; }
+.prod-controls select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; max-width: 15em; }
+.prod-main .size-edit, .prod-main .fixpic { margin-top: 10px; }
+@media (max-width: 640px) { .piece-rows.products li { grid-template-columns: 72px minmax(0, 1fr); } .prod-main { grid-column: 1 / -1; } }
