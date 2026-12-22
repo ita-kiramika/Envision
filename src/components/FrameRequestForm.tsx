@@ -8,7 +8,7 @@ export const FRAME_DELIVERY_FEE = 75;
 export const FRAME_LEAD_TIME = 'Framing takes 3 to 4 weeks once the framer has the piece.';
 
 interface Props {
-  /** The pieces that have a frame picked, with their listed prices. */
+  /** The pieces that have a frame picked. Sent so we know which piece each frame is for; not priced here. */
   pieces: (Pick<Product, 'id' | 'name' | 'artist' | 'url' | 'price'> & { priceNum: number | null })[];
   frames: FrameLine[];
   getImage: () => Promise<Blob | null>;
@@ -30,8 +30,8 @@ export function FrameRequestForm({ pieces, frames, getImage, getRoom, onConsult,
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const fee = f.delivery === 'delivery' ? FRAME_DELIVERY_FEE : 0;
-  const known = pieces.every((p) => p.priceNum != null);
-  const total = known ? pieces.reduce((s, p) => s + (p.priceNum ?? 0), 0) + frames.reduce((s, x) => s + x.price, 0) + fee : null;
+  // Frames only: the pieces themselves are bought separately in the shop (Ita, Dec 22).
+  const total = frames.reduce((s, x) => s + x.price, 0) + fee;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,16 +67,9 @@ export function FrameRequestForm({ pieces, frames, getImage, getRoom, onConsult,
         ) : (
           <form onSubmit={submit}>
             <h2 id="frame-req-title">Request frame purchase</h2>
-            <p className="note">Here's your framed piece and its cost. Send this and we'll confirm everything with you.</p>
+            <p className="note">Here are your frames and their cost. Send this and we'll confirm everything with you.</p>
+            <p className="note small">This is for the frames only. Buy the piece itself in the shop.</p>
             <ul className="frame-req-lines">
-              {pieces.map((p) => (
-                <li key={p.id}>
-                  <span>
-                    {p.name} <small>by {p.artist}</small>
-                  </span>
-                  <span className="price">{p.price ?? ''}</span>
-                </li>
-              ))}
               {frames.map((x, i) => (
                 <li key={i}>
                   <span>{x.label}</span>
@@ -130,11 +123,9 @@ export function FrameRequestForm({ pieces, frames, getImage, getRoom, onConsult,
             </label>
             <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={(e) => set('website', e.target.value)} />
 
-            {total != null && (
-              <p className="total">
-                Estimated total: <b>{money(total)}</b>
-              </p>
-            )}
+            <p className="total">
+              Frames total: <b>{money(total)}</b>
+            </p>
             <p className="note small">Nothing is charged now: we'll send you a separate payment form.</p>
             <p className="note small">
               How we use what you send: <a href="/privacy/" target="_blank" rel="noopener">privacy policy</a>.
