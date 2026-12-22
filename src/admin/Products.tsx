@@ -60,6 +60,30 @@ export function todo(r: Row): string[] {
   return out;
 }
 
+/** Any photo, any size: scaled to at most 2000 px and saved as WEBP (transparency kept), plus a 240 px thumbnail. */
+async function prepPicture(f: File): Promise<{ full: Blob; thumb: Blob; aspect: number }> {
+  const bmp = await createImageBitmap(f);
+  const enc = async (max: number, q: number) => {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * k));
+    c.height = Math.max(1, Math.round(bmp.height * k));
+    const g = c.getContext('2d');
+    if (!g) throw new Error('no canvas');
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/webp', q));
+    if (!b) throw new Error('no blob');
+    return b;
+  };
+  let full = await enc(2000, 0.9);
+  if (full.size > 4.5 * 1024 * 1024) full = await enc(1600, 0.82);
+  if (full.size > 4.9 * 1024 * 1024) full = await enc(1200, 0.75);
+  const thumb = await enc(240, 0.85);
+  const aspect = bmp.width / bmp.height;
+  bmp.close();
+  return { full, thumb, aspect };
+}
+
 export function ProductRow({ r, db, onChange, onMsg }: { r: Row; db: SupabaseClient; onChange: (patch: Partial<Row> | null) => void; onMsg: (m: string) => void }) {
   const [editSize, setEditSize] = useState(false);
   const [h, setH] = useState(String(r.height_in ?? ''));
@@ -67,6 +91,7 @@ export function ProductRow({ r, db, onChange, onMsg }: { r: Row; db: SupabaseCli
   const [d, setD] = useState(String(r.depth_in ?? ''));
   const [fixing, setFixing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
   const shown = sizeShown(r);
   const issues = todo(r);
   const fitsFloat = !!frameTier(Number(r.width_in ?? 0), Number(r.height_in ?? 0));
@@ -111,29 +136,37 @@ export function ProductRow({ r, db, onChange, onMsg }: { r: Row; db: SupabaseCli
   };
 
   const upload = async (f: File) => {
-    if (f.size > 5 * 1024 * 1024) return onMsg('That file is over 5 MB. Please use a smaller one.');
-    const ext = f.type === 'image/png' ? 'png' : f.type === 'image/webp' ? 'webp' : f.type === 'image/jpeg' ? 'jpg' : null;
-    if (!ext) return onMsg('Please use a PNG, WEBP or JPG file.');
+    const say = (m: string) => {
+      setNote(m);
+      onMsg(m);
+    };
     setBusy(true);
-    const path = `manual/${asciiKey(r.id)}-${Date.now()}.${ext}`;
-    const up = await db.storage.from('product-cutouts').upload(path, f, { contentType: f.type });
+    setNote('Getting the picture ready…');
+    let img: { full: Blob; thumb: Blob; aspect: number };
+    try {
+      img = await prepPicture(f);
+    } catch {
+      setBusy(false);
+      return say(`Couldn't read ${f.name || 'that file'}. Please use a PNG, WEBP or JPG.`);
+    }
+    const base = `manual/${asciiKey(r.id)}-${Date.now()}`;
+    const ext = (b: Blob) => (b.type === 'image/png' ? 'png' : 'webp'); // older Safari can't write WEBP and gives PNG
+    const bucket = db.storage.from('product-cutouts');
+    const up = await bucket.upload(`${base}.${ext(img.full)}`, img.full, { contentType: img.full.type || 'image/webp' });
     if (up.error) {
       setBusy(false);
-      return onMsg(`Upload failed: ${up.error.message}`);
+      return say(`Upload failed: ${up.error.message}`);
     }
-    const url = db.storage.from('product-cutouts').getPublicUrl(path).data.publicUrl;
-    let aspect: number | null = null;
-    try {
-      const bmp = await createImageBitmap(f);
-      aspect = bmp.width / bmp.height;
-      bmp.close();
-    } catch {
-      /* the hourly sync fills it in */
-    }
-    const { error } = await db.from('products').update({ cutout_url: url, cutout_prev_url: r.cutout_url, cutout_status: 'manual', cutout_aspect: aspect }).eq('id', r.id);
+    const th = await bucket.upload(`${base}-thumb.${ext(img.thumb)}`, img.thumb, { contentType: img.thumb.type || 'image/webp' });
+    const url = bucket.getPublicUrl(`${base}.${ext(img.full)}`).data.publicUrl;
+    const thumb = th.error ? null : bucket.getPublicUrl(`${base}-thumb.${ext(img.thumb)}`).data.publicUrl;
+    const { error } = await db
+      .from('products')
+      .update({ cutout_url: url, cutout_prev_url: r.cutout_url, thumb_url: thumb, cutout_status: 'manual', cutout_aspect: img.aspect, cutout_inset: null })
+      .eq('id', r.id);
     setBusy(false);
-    if (error) return onMsg(`Saved the file but couldn't update ${r.name}: ${error.message}`);
-    onMsg(`${r.name}: new picture is live. Mark it Good once you've looked.`);
+    if (error) return say(`Saved the file but couldn't update ${r.name}: ${error.message}`);
+    say(`${r.name}: new picture is live. Mark it Good once you've looked.`);
     onChange(null);
   };
 
@@ -232,7 +265,7 @@ export function ProductRow({ r, db, onChange, onMsg }: { r: Row; db: SupabaseCli
                 {busy ? 'Working…' : 'Upload'}
                 <input
                   type="file"
-                  accept="image/png,image/webp,image/jpeg"
+                  accept="image/*"
                   hidden
                   disabled={busy}
                   onChange={(e) => {
@@ -259,6 +292,7 @@ export function ProductRow({ r, db, onChange, onMsg }: { r: Row; db: SupabaseCli
           </span>
         </div>
 
+        {note && <p className="note ok row-note" role="status">{note}</p>}
         {editSize && (
           <div className="size-edit">
             <label>

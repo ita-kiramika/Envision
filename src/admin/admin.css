@@ -131,3 +131,5 @@
 .prod-controls select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; max-width: 15em; }
 .prod-main .size-edit, .prod-main .fixpic { margin-top: 10px; }
 @media (max-width: 640px) { .piece-rows.products li { grid-template-columns: 72px minmax(0, 1fr); } .prod-main { grid-column: 1 / -1; } }
+
+.piece-rows.products .row-note { margin: 6px 0 0; }
