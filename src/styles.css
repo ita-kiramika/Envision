@@ -601,6 +601,8 @@ fieldset.choice legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
 fieldset.choice label { display: flex; gap: 8px; align-items: center; font-size: 15px; }
 
 /* Room name, Your requests, curated rooms */
+.stage .room-name { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 14px; color: var(--mute); }
+.stage .room-name input { flex: 1; max-width: 420px; font: inherit; font-size: 16px; color: var(--ink, inherit); padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .side .room-name { display: grid; gap: 3px; margin: 2px 4px 8px; font-size: 13px; color: var(--mute); }
 .side .room-name input { font: inherit; font-size: 15px; color: var(--ink, inherit); padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .your-requests { margin-top: 18px; }
@@ -656,3 +658,8 @@ fieldset.choice label { display: flex; gap: 8px; align-items: center; font-size:
 
 /* Size warning in the cart: light red bubble so it isn't missed. */
 .note.estimate-bubble { background: #fbe9e7; color: #8a2e24; border: 1px solid #f2c6c0; border-radius: 10px; padding: 8px 12px; display: block; margin: 0 0 12px; }
+
+/* Room name sits above the photo; keep the zoom buttons below it, and hide it in full screen. */
+.stage:has(> .room-name) .zoom-ctl { top: 62px; }
+.stage.stage-full > .room-name { display: none; }
+.stage.stage-full:has(> .room-name) .zoom-ctl { top: max(16px, env(safe-area-inset-top)); }

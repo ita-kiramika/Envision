@@ -976,6 +976,12 @@ export default function App() {
       ) : (
         <main className="wrap">
           <section className="stage">
+            {!isSample && (
+              <label className="room-name">
+                <span>Room name</span>
+                <input value={nameV} maxLength={80} onChange={(e) => setName(e.target.value)} onBlur={() => !nameV.trim() && setName(roomName())} />
+              </label>
+            )}
             <Stage
               room={step === 'scale' ? room : shown!}
               mode={step === 'scale' ? 'calibrate' : 'arrange'}
@@ -1060,13 +1066,7 @@ export default function App() {
                     <span className="cart-go">View</span>
                   </button>
                 )}
-                {!isSample && (
-                  <label className="room-name">
-                    <span>Room name</span>
-                    <input value={nameV} maxLength={80} onChange={(e) => setName(e.target.value)} onBlur={() => !nameV.trim() && setName(roomName())} />
-                  </label>
-                )}
-                {!isSample && <p className="note small estimate-note">{ESTIMATE_NOTE}</p>}
+                {!isSample && <p className="note small estimate-note estimate-bubble">{ESTIMATE_NOTE}</p>}
                 <ProductTray
                   products={products}
                   aspects={aspects}
