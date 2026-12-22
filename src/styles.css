@@ -663,3 +663,16 @@ fieldset.choice label { display: flex; gap: 8px; align-items: center; font-size:
 .stage:has(> .room-name) .zoom-ctl { top: 62px; }
 .stage.stage-full > .room-name { display: none; }
 .stage.stage-full:has(> .room-name) .zoom-ctl { top: max(16px, env(safe-area-inset-top)); }
+
+/* Busy buttons: the button itself shows the work in progress */
+.btn.working, .btn.working:disabled { opacity: 1; position: relative; overflow: hidden; isolation: isolate; cursor: progress; }
+.btn.working::before { content: ""; position: absolute; inset: 0; width: 0; background: rgba(255,255,255,.22); z-index: -1; animation: btn-fill 50s cubic-bezier(.15,.7,.3,1) forwards; }
+.btn.working::after { content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); z-index: -1; animation: btn-sweep 1.4s ease-in-out infinite; }
+.btn.working:not(.primary)::before { background: var(--tint); }
+.btn.working:not(.primary)::after { background: linear-gradient(90deg, transparent, rgba(94,107,58,.18), transparent); }
+.btn.working .working-label { animation: btn-pulse 1.6s ease-in-out infinite; }
+.working-note { margin: 8px 0 0; width: 100%; }
+@keyframes btn-fill { to { width: 94%; } }
+@keyframes btn-sweep { to { left: 100%; } }
+@keyframes btn-pulse { 50% { opacity: .65; } }
+@media (prefers-reduced-motion: reduce) { .btn.working::after, .btn.working .working-label { animation: none; } }

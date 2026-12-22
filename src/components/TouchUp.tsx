@@ -238,8 +238,9 @@ export function TouchUp({ room, canUndo, onChange, onUndo, onDone, doneLabel = '
   const drawing = !preview && !busy;
   const cur = areas.find((a) => a.id === active);
   const curIdx = areas.findIndex((a) => a.id === active);
+  const editing = !!busy && busy !== 'Brightening';
   const hint = busy
-    ? `${busy}… this can take up to a minute`
+    ? null
     : preview
       ? showBefore
         ? 'Before'
@@ -276,7 +277,7 @@ export function TouchUp({ room, canUndo, onChange, onUndo, onDone, doneLabel = '
           }}
           aria-label="Your photo. Circle anything you'd like changed."
         />
-        <div className="hint">{hint}</div>
+        {hint && <div className="hint">{hint}</div>}
       </section>
 
       <aside className="side">
@@ -362,9 +363,15 @@ export function TouchUp({ room, canUndo, onChange, onUndo, onDone, doneLabel = '
 
               {canEdit ? (
                 <div className="row wrapgap">
-                  <button className="btn primary" disabled={!areas.length || !!busy} onClick={makePreview}>
-                    Preview changes
+                  <button
+                    className={`btn primary${editing ? ' working' : ''}`}
+                    disabled={!areas.length || !!busy}
+                    aria-busy={editing}
+                    onClick={makePreview}
+                  >
+                    <span className="working-label">{editing ? `${busy}…` : 'Preview changes'}</span>
                   </button>
+                  {editing && <p className="note small working-note" role="status">This can take up to a minute.</p>}
                 </div>
               ) : (
                 areas.length > 0 && (
@@ -379,8 +386,8 @@ export function TouchUp({ room, canUndo, onChange, onUndo, onDone, doneLabel = '
           {err && <p className="error">{err}</p>}
 
           <div className="row wrapgap divider">
-            <button className="btn" disabled={!!busy || !!preview} onClick={brighten}>
-              Brighten photo
+            <button className={`btn${busy === 'Brightening' ? ' working' : ''}`} disabled={!!busy || !!preview} aria-busy={busy === 'Brightening'} onClick={brighten}>
+              <span className="working-label">{busy === 'Brightening' ? 'Brightening…' : 'Brighten photo'}</span>
             </button>
             <button className="btn" disabled={!canUndo || !!busy || !!preview} onClick={onUndo}>
               Undo last change
