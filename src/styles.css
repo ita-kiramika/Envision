@@ -653,3 +653,6 @@ fieldset.choice label { display: flex; gap: 8px; align-items: center; font-size:
   .stage.stage-full:has(.piece-bar.more) .stage-svg { max-height: 45dvh; }
 }
 .continue-pc { margin: 8px 0; display: grid; gap: 6px; justify-items: start; }
+
+/* Size warning in the cart: light red bubble so it isn't missed. */
+.note.estimate-bubble { background: #fbe9e7; color: #8a2e24; border: 1px solid #f2c6c0; border-radius: 10px; padding: 8px 12px; display: inline-block; }

@@ -275,7 +275,7 @@ export default function App() {
           </li>
         ))}
       </ul>
-      <p className="note small">Sizes in your photo are estimates. Each piece's listed size is exact.</p>
+      <p className="note small estimate-bubble">Sizes in your photo are estimates. Each piece's listed size is exact.</p>
       {framings.length > 0 && (
         <ul className="framing-lines">
           {framings.map((f) => (
