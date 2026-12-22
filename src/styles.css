@@ -655,4 +655,4 @@ fieldset.choice label { display: flex; gap: 8px; align-items: center; font-size:
 .continue-pc { margin: 8px 0; display: grid; gap: 6px; justify-items: start; }
 
 /* Size warning in the cart: light red bubble so it isn't missed. */
-.note.estimate-bubble { background: #fbe9e7; color: #8a2e24; border: 1px solid #f2c6c0; border-radius: 10px; padding: 8px 12px; display: inline-block; }
+.note.estimate-bubble { background: #fbe9e7; color: #8a2e24; border: 1px solid #f2c6c0; border-radius: 10px; padding: 8px 12px; display: block; margin: 0 0 12px; }

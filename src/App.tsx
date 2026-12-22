@@ -256,6 +256,7 @@ export default function App() {
   /** The pieces in the photo with their prices and frames: in the side panel and in the cart window. */
   const cartBody = (from: string) => (
     <>
+      <p className="note small estimate-bubble cart-estimate">Sizes in your photo are estimates. Each piece's listed size is exact.</p>
       <ul>
         {placedProducts.map((p) => (
           <li key={p.id}>
@@ -275,7 +276,6 @@ export default function App() {
           </li>
         ))}
       </ul>
-      <p className="note small estimate-bubble">Sizes in your photo are estimates. Each piece's listed size is exact.</p>
       {framings.length > 0 && (
         <ul className="framing-lines">
           {framings.map((f) => (
