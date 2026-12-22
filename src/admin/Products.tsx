@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { realSize, type RealSize } from '../lib/scale';
 import { frameTier } from '../lib/floatFrame';
+import { cleanInset, innerAspect } from '../lib/api';
 import { FixPicture, type FixRow } from './FixPicture';
 
 type Kind = 'object' | 'wall';
@@ -14,6 +15,7 @@ interface Row extends FixRow {
   product_url: string;
   cutout_review: 'good' | 'bad' | null;
   cutout_aspect: number | null;
+  cutout_inset: number[] | null;
   active: boolean;
   height_in: number | null;
   width_in: number | null;
@@ -25,7 +27,7 @@ interface Row extends FixRow {
 }
 
 const COLS =
-  'id,name,artist,kind,kind_status,product_url,image_url,gallery,cutout_photo,cutout_boxes,cutout_url,cutout_prev_url,cutout_status,cutout_review,cutout_aspect,active,height_in,width_in,depth_in,dims_text,dims_status,float_frame,frame_kind';
+  'id,name,artist,kind,kind_status,product_url,image_url,gallery,cutout_photo,cutout_boxes,cutout_url,cutout_prev_url,cutout_status,cutout_review,cutout_aspect,cutout_inset,active,height_in,width_in,depth_in,dims_text,dims_status,float_frame,frame_kind';
 
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const q4 = (n: number) => Math.round(n * 4) / 4;
@@ -36,7 +38,7 @@ const asciiKey = (id: string) => id.normalize('NFKD').replace(/[^a-zA-Z0-9-]/g, 
 const frameOf = (r: Row): Frame | null => r.frame_kind ?? (r.float_frame ? 'float' : null);
 
 function sizeShown(r: Row): RealSize | null {
-  const a = num(r.cutout_aspect);
+  const a = innerAspect(num(r.cutout_aspect) ?? undefined, cleanInset(r.cutout_inset));
   if (!a || r.height_in == null) return null;
   return realSize(
     { kind: r.kind, heightIn: Number(r.height_in), widthIn: num(r.width_in) ?? undefined, depthIn: num(r.depth_in) ?? undefined, sizeSure: r.dims_status === 'confirmed' || r.dims_status === 'labeled' },
@@ -60,17 +62,43 @@ export function todo(r: Row): string[] {
   return out;
 }
 
+/** The part of a picture that isn't see-through, so empty margins around a cutout don't count toward its size. */
+function opaqueBox(bmp: ImageBitmap): { x: number; y: number; w: number; h: number } {
+  const all = { x: 0, y: 0, w: bmp.width, h: bmp.height };
+  const k = Math.min(1, 600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext('2d', { willReadFrequently: true });
+  if (!g) return all;
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++)
+      if (d[(y * c.width + x) * 4 + 3] > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  if (x1 < 0) return all;
+  const x = Math.max(0, Math.floor(x0 / k)), y = Math.max(0, Math.floor(y0 / k));
+  return { x, y, w: Math.min(bmp.width - x, Math.ceil((x1 + 1) / k) - x), h: Math.min(bmp.height - y, Math.ceil((y1 + 1) / k) - y) };
+}
+
 /** Any photo, any size: scaled to at most 2000 px and saved as WEBP (transparency kept), plus a 240 px thumbnail. */
 async function prepPicture(f: File): Promise<{ full: Blob; thumb: Blob; aspect: number }> {
   const bmp = await createImageBitmap(f);
+  const box = opaqueBox(bmp);
   const enc = async (max: number, q: number) => {
-    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const k = Math.min(1, max / Math.max(box.w, box.h));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(bmp.width * k));
-    c.height = Math.max(1, Math.round(bmp.height * k));
+    c.width = Math.max(1, Math.round(box.w * k));
+    c.height = Math.max(1, Math.round(box.h * k));
     const g = c.getContext('2d');
     if (!g) throw new Error('no canvas');
-    g.drawImage(bmp, 0, 0, c.width, c.height);
+    g.drawImage(bmp, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height);
     const b = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/webp', q));
     if (!b) throw new Error('no blob');
     return b;
@@ -79,7 +107,7 @@ async function prepPicture(f: File): Promise<{ full: Blob; thumb: Blob; aspect: 
   if (full.size > 4.5 * 1024 * 1024) full = await enc(1600, 0.82);
   if (full.size > 4.9 * 1024 * 1024) full = await enc(1200, 0.75);
   const thumb = await enc(240, 0.85);
-  const aspect = bmp.width / bmp.height;
+  const aspect = box.w / box.h;
   bmp.close();
   return { full, thumb, aspect };
 }
