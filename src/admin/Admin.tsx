@@ -87,14 +87,14 @@ function LiveNow() {
   );
 }
 
-interface PieceRow extends FixRow { artist: string; kind: string; product_url: string; cutout_review: 'good' | 'bad' | null }
+interface PieceRow extends FixRow { artist: string; kind: string; product_url: string; cutout_review: 'good' | 'bad' | null; active: boolean }
 
 const asciiKey = (id: string) => id.normalize('NFKD').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 80) || 'piece';
 
 /** Piece images: see which pieces have no usable image, upload your own, or retry the automatic one. */
 function PieceImages() {
   const [rows, setRows] = useState<PieceRow[] | null>(null);
-  const [show, setShow] = useState<'needs' | 'unchecked' | 'bad' | 'good' | 'all'>('unchecked');
+  const [show, setShow] = useState<'needs' | 'unchecked' | 'bad' | 'good' | 'all' | 'hidden'>('unchecked');
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
@@ -103,9 +103,8 @@ function PieceImages() {
   const load = () =>
     db
       .from('products')
-      .select('id,name,artist,kind,cutout_url,cutout_prev_url,cutout_status,product_url,image_url,gallery,cutout_photo,cutout_boxes,cutout_review')
+      .select('id,name,artist,kind,cutout_url,cutout_prev_url,cutout_status,product_url,image_url,gallery,cutout_photo,cutout_boxes,cutout_review,active')
       .eq('available', true)
-      .eq('active', true)
       .order('artist')
       .order('name')
       .then(({ data }) => setRows((data as PieceRow[]) ?? []));
@@ -152,6 +151,17 @@ function PieceImages() {
     }
   };
 
+  /** Hide a piece from the planner (customers stop seeing it at once), or show it again. */
+  const setActive = async (p: PieceRow, active: boolean) => {
+    setRows((l) => l && l.map((x) => (x.id === p.id ? { ...x, active } : x)));
+    const { error } = await db.from('products').update({ active }).eq('id', p.id);
+    if (error) {
+      setMsg(`Couldn't save that: ${error.message}`);
+      return load();
+    }
+    setMsg(active ? `${p.name} is back in the planner.` : `${p.name} is hidden from the planner. Find it under Hidden to show it again.`);
+  };
+
   const retry = async (p: PieceRow) => {
     await db.from('products').update({ cutout_status: 'pending' }).eq('id', p.id);
     setMsg(`${p.name} is queued for the automatic image again.`);
@@ -160,9 +170,11 @@ function PieceImages() {
 
   if (!rows) return <p className="note">Loading…</p>;
   const needle = q.trim().toLowerCase();
-  const shown = rows
+  const live = rows.filter((r) => r.active);
+  const hidden = rows.filter((r) => !r.active);
+  const shown = (show === 'hidden' ? hidden : live)
     .filter((r) =>
-      show === 'all'
+      show === 'all' || show === 'hidden'
         ? true
         : show === 'needs'
           ? r.cutout_status === 'failed' || !r.cutout_url
@@ -172,12 +184,13 @@ function PieceImages() {
     )
     .filter((r) => !needle || `${r.name} ${r.artist}`.toLowerCase().includes(needle));
   const counts = {
-    failed: rows.filter((r) => r.cutout_status === 'failed').length,
-    pending: rows.filter((r) => r.cutout_status === 'pending').length,
-    manual: rows.filter((r) => r.cutout_status === 'manual').length,
-    unchecked: rows.filter((r) => r.cutout_url && !r.cutout_review).length,
-    bad: rows.filter((r) => r.cutout_review === 'bad').length,
-    good: rows.filter((r) => r.cutout_review === 'good').length,
+    failed: live.filter((r) => r.cutout_status === 'failed').length,
+    pending: live.filter((r) => r.cutout_status === 'pending').length,
+    manual: live.filter((r) => r.cutout_status === 'manual').length,
+    unchecked: live.filter((r) => r.cutout_url && !r.cutout_review).length,
+    bad: live.filter((r) => r.cutout_review === 'bad').length,
+    good: live.filter((r) => r.cutout_review === 'good').length,
+    hidden: hidden.length,
   };
 
   return (
@@ -191,6 +204,10 @@ function PieceImages() {
         Check each cutout: click a picture to see it large, then mark it <b>Good</b> or <b>Needs work</b>. {counts.good} good · {counts.bad} need work ·{' '}
         {counts.unchecked} not checked yet. A new cutout starts unchecked again.
       </p>
+      <p className="note">
+        <b>Hide</b> takes a piece out of the planner right away, for customers too, until you press <b>Show in planner</b> under Hidden. The store sync never turns a hidden
+        piece back on.
+      </p>
       <div className="row wrapgap toolbar">
         <div className="seg2 seg-review" role="group" aria-label="Show">
           <button aria-pressed={show === 'unchecked'} onClick={() => setShow('unchecked')}>Not checked ({counts.unchecked})</button>
@@ -198,13 +215,14 @@ function PieceImages() {
           <button aria-pressed={show === 'good'} onClick={() => setShow('good')}>Good ({counts.good})</button>
           <button aria-pressed={show === 'needs'} onClick={() => setShow('needs')}>No image</button>
           <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>All</button>
+          <button aria-pressed={show === 'hidden'} onClick={() => setShow('hidden')}>Hidden ({counts.hidden})</button>
         </div>
         <input className="search" type="search" placeholder="Search pieces or artists" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {msg && <p className="note ok">{msg}</p>}
       {shown.length === 0 ? (
         <p className="note">
-          {show === 'unchecked' ? 'Every cutout has been checked.' : show === 'bad' ? 'Nothing marked Needs work.' : show === 'good' ? 'Nothing marked Good yet.' : 'Nothing here. Every piece has an image.'}
+          {show === 'hidden' ? 'No pieces are hidden. Use Hide on any piece to take it out of the planner until it is ready.' : show === 'unchecked' ? 'Every cutout has been checked.' : show === 'bad' ? 'Nothing marked Needs work.' : show === 'good' ? 'Nothing marked Good yet.' : 'Nothing here. Every piece has an image.'}
         </p>
       ) : (
         <ul className="piece-rows">
@@ -248,6 +266,9 @@ function PieceImages() {
                 </label>
                 <button className="btn small" aria-expanded={fixing === p.id} onClick={() => setFixing(fixing === p.id ? null : p.id)}>
                   {fixing === p.id ? 'Close' : 'Fix picture'}
+                </button>
+                <button className={`btn small${p.active ? '' : ' primary'}`} onClick={() => setActive(p, !p.active)} title={p.active ? 'Take this piece out of the planner until it is ready' : 'Put this piece back in the planner'}>
+                  {p.active ? 'Hide' : 'Show in planner'}
                 </button>
                 {p.cutout_status !== 'pending' && (
                   <button className="link" onClick={() => retry(p)}>
